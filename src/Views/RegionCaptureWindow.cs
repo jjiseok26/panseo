@@ -341,8 +341,9 @@ namespace Panseo.Views
             int right = Math.Max(left + 1, Math.Min(source.PixelWidth, (int)Math.Ceiling(selection.Right * scaleX)));
             int bottom = Math.Max(top + 1, Math.Min(source.PixelHeight, (int)Math.Ceiling(selection.Bottom * scaleY)));
             var cropped = new CroppedBitmap(source, new Int32Rect(left, top, right - left, bottom - top));
-            cropped.Freeze();
-            return cropped;
+            var copy = new WriteableBitmap(cropped);
+            copy.Freeze();
+            return copy;
         }
     }
 }

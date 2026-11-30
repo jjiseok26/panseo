@@ -7,6 +7,7 @@
         Background="Transparent"
         Topmost="True"
         ShowInTaskbar="False"
+        ShowActivated="False"
         Focusable="True"
         IsHitTestVisible="False">
     <Grid x:Name="RootGrid" ClipToBounds="True">

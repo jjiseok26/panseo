@@ -30,6 +30,18 @@ namespace Panseo.Views
         private Win32.LowLevelMouseProc _mouseProc;
         private IntPtr _hookId = IntPtr.Zero;
         private DispatcherTimer _cursorTimer;
+        private bool _initialized;
+        private bool _fullScreen = true;
+        private int _compactX = int.MinValue;
+        private int _compactY = int.MinValue;
+        private int _compactPixels;
+        private sealed class RippleState
+        {
+            public Point ScreenPoint;
+            public Point LocalPoint;
+            public TranslateTransform Offset;
+        }
+        private readonly List<RippleState> _ripples = new List<RippleState>();
 
         // 드로잉 관련 상태
         private bool _isDrawing = false;
@@ -41,6 +53,8 @@ namespace Panseo.Views
         // 포인터 엘리먼트 캐시
         private FrameworkElement _pointerElement;
         private Point _lastMouseScreenPos;
+        private bool _hasMousePosition;
+        private bool _spotlightOutside;
         private Point _textClickPos;
 
         public OverlayWindow(Screen screen)
@@ -58,6 +72,14 @@ namespace Panseo.Views
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            if (_initialized)
+            {
+                Win32.POINT current;
+                if (Win32.GetCursorPos(out current) && !NeedsFullScreen()) ApplyCompactBounds(current);
+                else ApplyMonitorBounds();
+                return;
+            }
+            _initialized = true;
             var helper = new System.Windows.Interop.WindowInteropHelper(this);
             _hwnd = helper.Handle;
 
@@ -67,8 +89,10 @@ namespace Panseo.Views
                 source.AddHook(HwndHook);
             }
 
-            // 해당 모니터의 정확한 물리 픽셀 좌표와 크기로 윈도우 배치
-            ApplyMonitorBounds();
+            // 판서가 없을 때는 포인터 주변의 작은 창만 사용한다.
+            Win32.POINT cursor;
+            if (Win32.GetCursorPos(out cursor) && !NeedsFullScreen()) ApplyCompactBounds(cursor);
+            else ApplyMonitorBounds();
 
             // 전역 마우스 훅 등록 (클릭 파동 애니메이션 감지)
             _mouseProc = HookCallback;
@@ -80,7 +104,7 @@ namespace Panseo.Views
 
             // 마우스 커서 위치 추적 타이머 (부드러운 60fps 추적)
             _cursorTimer = new DispatcherTimer(DispatcherPriority.Render);
-            _cursorTimer.Interval = TimeSpan.FromMilliseconds(15);
+            _cursorTimer.Interval = TimeSpan.FromMilliseconds(25);
             _cursorTimer.Tick += OnCursorTimerTick;
             _cursorTimer.Start();
 
@@ -116,6 +140,34 @@ namespace Panseo.Views
                 TargetScreen.Bounds.X, TargetScreen.Bounds.Y, 
                 TargetScreen.Bounds.Width, TargetScreen.Bounds.Height, 
                 Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
+            _fullScreen = true;
+        }
+
+        private bool NeedsFullScreen()
+        {
+            var settings = AppSettings.Instance;
+            return settings.CurrentTool != DrawingTool.None || settings.IsBlackboardActive ||
+                settings.PointerShape == PointerShape.Spotlight || DrawingCanvas.Children.Count > 0;
+        }
+
+        private void ApplyCompactBounds(Win32.POINT cursor)
+        {
+            var source = System.Windows.PresentationSource.FromVisual(this);
+            double scale = source != null && source.CompositionTarget != null
+                ? source.CompositionTarget.TransformToDevice.M11 : 1;
+            int pixels = (int)Math.Ceiling(280 * scale);
+            int x = cursor.X - pixels / 2, y = cursor.Y - pixels / 2;
+            if (!_fullScreen && x == _compactX && y == _compactY && pixels == _compactPixels) return;
+            Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, x, y, pixels, pixels,
+                Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
+            _fullScreen = false;
+            _compactX = x; _compactY = y; _compactPixels = pixels;
+            foreach (var ripple in _ripples)
+            {
+                var point = PointFromScreen(ripple.ScreenPoint);
+                ripple.Offset.X = point.X - ripple.LocalPoint.X;
+                ripple.Offset.Y = point.Y - ripple.LocalPoint.Y;
+            }
         }
 
         public void UpdateTargetScreen(Screen newScreen)
@@ -126,10 +178,13 @@ namespace Panseo.Views
 
         private void OnClosed(object sender, EventArgs e)
         {
+            AppSettings.Instance.PropertyChanged -= OnSettingsChanged;
             if (_cursorTimer != null)
             {
                 _cursorTimer.Stop();
             }
+            var source = System.Windows.Interop.HwndSource.FromHwnd(_hwnd);
+            if (source != null) source.RemoveHook(HwndHook);
             if (_hookId != IntPtr.Zero)
             {
                 Win32.UnhookWindowsHookEx(_hookId);
@@ -155,7 +210,40 @@ namespace Panseo.Views
                 {
                     BlackboardLayer.Visibility = AppSettings.Instance.IsBlackboardActive ? Visibility.Visible : Visibility.Collapsed;
                 }
+                if (propName == "CurrentTool" || propName == "PointerShape" ||
+                    propName == "IsBlackboardActive" || propName == "IsClickRippleEnabled")
+                {
+                    Win32.POINT cursor;
+                    if (Win32.GetCursorPos(out cursor)) UpdateOverlayVisibility(TargetScreen.Bounds.Contains(cursor.X, cursor.Y));
+                }
             }));
+        }
+
+        private void UpdateOverlayVisibility(bool cursorInside)
+        {
+            var settings = AppSettings.Instance;
+            bool fullScreen = NeedsFullScreen();
+            bool needed = fullScreen ||
+                (cursorInside && (settings.PointerShape != PointerShape.None || settings.IsClickRippleEnabled));
+            if (needed && !IsVisible) Show();
+            else if (!needed && IsVisible) Hide();
+            if (!needed) return;
+            if (fullScreen)
+            {
+                if (!_fullScreen) ApplyMonitorBounds();
+            }
+            else
+            {
+                Win32.POINT cursor;
+                if (Win32.GetCursorPos(out cursor)) ApplyCompactBounds(cursor);
+            }
+        }
+
+        private void RefreshOverlayVisibility()
+        {
+            Win32.POINT cursor;
+            if (TargetScreen != null && Win32.GetCursorPos(out cursor))
+                UpdateOverlayVisibility(TargetScreen.Bounds.Contains(cursor.X, cursor.Y));
         }
 
         private void UpdateClickThrough()
@@ -262,6 +350,7 @@ namespace Panseo.Views
 
             // 마우스 커서가 현재 모니터(TargetScreen) 내에 위치하는지 검사
             bool isInsideThisMonitor = TargetScreen != null && TargetScreen.Bounds.Contains(pt.X, pt.Y);
+            UpdateOverlayVisibility(isInsideThisMonitor);
 
             if (!isInsideThisMonitor)
             {
@@ -270,15 +359,20 @@ namespace Panseo.Views
                 {
                     _pointerElement.Visibility = Visibility.Collapsed;
                 }
-                if (AppSettings.Instance.PointerShape == PointerShape.Spotlight)
+                if (AppSettings.Instance.PointerShape == PointerShape.Spotlight && !_spotlightOutside)
                 {
                     // 다른 모니터에 마우스가 있으면 이 모니터는 전체 어둡게 유지
                     SpotlightLayer.Data = new RectangleGeometry(new Rect(0, 0, this.ActualWidth, this.ActualHeight));
+                    _spotlightOutside = true;
                 }
+                _hasMousePosition = false;
                 return;
             }
 
             // 마우스가 현재 모니터 안에 있는 경우
+            _spotlightOutside = false;
+            if (_hasMousePosition && _lastMouseScreenPos.X == pt.X && _lastMouseScreenPos.Y == pt.Y) return;
+            _hasMousePosition = true;
             _lastMouseScreenPos = new Point(pt.X, pt.Y);
             Point localPos = this.PointFromScreen(_lastMouseScreenPos);
 
@@ -303,6 +397,8 @@ namespace Panseo.Views
 
         private void UpdatePointerVisual()
         {
+            _hasMousePosition = false;
+            _spotlightOutside = false;
             PointerCanvas.Children.Clear();
             _pointerElement = null;
 
@@ -424,6 +520,10 @@ namespace Panseo.Views
 
             Canvas.SetLeft(ripple, localPos.X - initialSize / 2.0);
             Canvas.SetTop(ripple, localPos.Y - initialSize / 2.0);
+            var state = new RippleState { ScreenPoint = screenPos, LocalPoint = localPos,
+                Offset = new TranslateTransform() };
+            ripple.RenderTransform = state.Offset;
+            _ripples.Add(state);
             PointerCanvas.Children.Add(ripple);
 
             var duration = TimeSpan.FromMilliseconds(320);
@@ -438,6 +538,7 @@ namespace Panseo.Views
             opacityAnim.Completed += (s, e) =>
             {
                 PointerCanvas.Children.Remove(ripple);
+                _ripples.Remove(state);
             };
 
             ripple.BeginAnimation(FrameworkElement.WidthProperty, widthAnim);
@@ -758,6 +859,7 @@ namespace Panseo.Views
                 var element = _undoStack.Pop();
                 DrawingCanvas.Children.Remove(element);
                 _redoStack.Push(element);
+                RefreshOverlayVisibility();
             }
         }
 
@@ -768,6 +870,7 @@ namespace Panseo.Views
                 var element = _redoStack.Pop();
                 DrawingCanvas.Children.Add(element);
                 _undoStack.Push(element);
+                RefreshOverlayVisibility();
             }
         }
 
@@ -778,6 +881,7 @@ namespace Panseo.Views
             _undoStack.Clear();
             _redoStack.Clear();
             CloseTextEditor(false);
+            RefreshOverlayVisibility();
         }
 
         #endregion
