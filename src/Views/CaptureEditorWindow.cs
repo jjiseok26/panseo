@@ -503,9 +503,6 @@ namespace Panseo.Views
                     case Key.N: SelectTool(DrawingTool.Number); break;
                     case Key.M: SelectTool(DrawingTool.None); break;
                     case Key.C: ChooseDrawingColor(); break;
-                    case Key.Z: Undo(); break;
-                    case Key.Y: Redo(); break;
-                    case Key.Delete: ClearAll(); break;
                     case Key.D1: case Key.NumPad1: AppSettings.Instance.DrawingColor = Colors.Red; break;
                     case Key.D2: case Key.NumPad2: AppSettings.Instance.DrawingColor = Colors.Yellow; break;
                     case Key.D3: case Key.NumPad3: AppSettings.Instance.DrawingColor = Colors.LimeGreen; break;

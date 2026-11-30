@@ -240,7 +240,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="크기" Foreground="{StaticResource TextSecondaryBrush}" FontSize="10" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <Slider Grid.Column="1" x:Name="SliderPointerSize" Minimum="20" Maximum="160" Value="65" VerticalAlignment="Center" ValueChanged="SliderPointerSize_ValueChanged" ToolTip="Ctrl+휠 또는 Ctrl++ / Ctrl+− 로 포인터 크기 변경"/>
+                                    <Slider Grid.Column="1" x:Name="SliderPointerSize" Minimum="20" Maximum="160" Value="65" VerticalAlignment="Center" ValueChanged="SliderPointerSize_ValueChanged" ToolTip="마우스 조작 모드에서 Alt+휠로 포인터 크기 변경"/>
                                     <TextBlock Grid.Column="2" x:Name="TxtPointerSizeVal" Text="65" Foreground="#FFFFFF" FontSize="10" Width="24" TextAlignment="Right" VerticalAlignment="Center"/>
                                 </Grid>
 
@@ -329,10 +329,10 @@
                                 <CheckBox x:Name="ChkBlackboard" Content="⬛ 칠판 배경 깔기 (Ctrl+F4)" Foreground="#E2E8F0" FontSize="11" Margin="2,2,0,6" Checked="ChkBlackboard_Changed" Unchecked="ChkBlackboard_Changed"/>
 
                                 <UniformGrid Columns="2">
-                                    <Button x:Name="BtnUndo" Content="↩ 되돌리기 [Z]" Style="{StaticResource SidebarButtonStyle}" Click="BtnUndo_Click" ToolTip="판서 중 Z"/>
-                                    <Button x:Name="BtnRedo" Content="↪ 다시실행 [Y]" Style="{StaticResource SidebarButtonStyle}" Click="BtnRedo_Click" ToolTip="판서 중 Y"/>
-                                    <Button x:Name="BtnClearAll" Style="{StaticResource SidebarButtonStyle}" Height="38" Padding="4,2" Click="BtnClearAll_Click" ToolTip="판서 중 Delete: 전체 지우기">
-                                        <TextBlock TextAlignment="Center" FontSize="10">🧹 전체 지우기<LineBreak/><Run Text="Delete" FontSize="9"/></TextBlock>
+                                    <Button x:Name="BtnUndo" Content="↩ 되돌리기 [Ctrl+Z]" Style="{StaticResource SidebarButtonStyle}" Click="BtnUndo_Click" ToolTip="Ctrl+Z"/>
+                                    <Button x:Name="BtnRedo" Content="↪ 다시실행 [Ctrl+Y]" Style="{StaticResource SidebarButtonStyle}" Click="BtnRedo_Click" ToolTip="Ctrl+Y"/>
+                                    <Button x:Name="BtnClearAll" Style="{StaticResource SidebarButtonStyle}" Height="38" Padding="4,2" Click="BtnClearAll_Click" ToolTip="전체 지우기 (Ctrl+Delete)">
+                                        <TextBlock TextAlignment="Center" FontSize="10">🧹 전체 지우기<LineBreak/><Run Text="Ctrl+Delete" FontSize="9"/></TextBlock>
                                     </Button>
                                     <Button x:Name="BtnScreenZoom" Style="{StaticResource SidebarButtonStyle}" Height="38" Padding="4,2" Click="BtnScreenZoom_Click" ToolTip="현재 화면을 휠로 확대/축소">
                                         <TextBlock TextAlignment="Center" FontSize="10">🔍 확대/축소<LineBreak/><Run Text="Ctrl+1" FontSize="9"/></TextBlock>
@@ -343,7 +343,7 @@
                                     <Button x:Name="BtnPinScreenshot" Style="{StaticResource SidebarButtonStyle}" Height="38" Padding="4,2" Click="BtnPinScreenshot_Click" ToolTip="새 영역을 선택해 화면에 고정하고 클립보드에 복사 · F3은 최근 캡처/클립보드 이미지 고정">
                                         <TextBlock TextAlignment="Center" FontSize="10">📌 새 영역 고정<LineBreak/><Run Text="F3: 붙여넣기" FontSize="9"/></TextBlock>
                                     </Button>
-                                    <Button x:Name="BtnSaveDrawing" Content="🖼 판서 PNG 저장" Style="{StaticResource SidebarButtonStyle}" Click="BtnSaveDrawing_Click" ToolTip="그린 내용만 투명 배경 PNG 파일로 저장"/>
+                                    <Button x:Name="BtnSaveDrawing" Content="🖼 판서 PNG 저장" Style="{StaticResource SidebarButtonStyle}" Click="BtnSaveDrawing_Click" ToolTip="모니터와 배경 포함 여부를 선택해 PNG 파일로 저장"/>
                                 </UniformGrid>
                             </StackPanel>
                         </Border>

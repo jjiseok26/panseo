@@ -312,9 +312,9 @@ namespace Panseo.Views
                     }
                     bool isDrawingActive = AppSettings.Instance.CurrentTool != DrawingTool.None;
                     // 단일 키 도구 단축키는 판서 모드에서만 사용한다.
-                    if (isDrawingActive)
+                    if (isDrawingActive || (_isMenuOpen && Keyboard.Modifiers == ModifierKeys.Control))
                     {
-                        if (HandleDrawingShortcut(vk))
+                        if (HandleDrawingShortcut(vk, Keyboard.Modifiers))
                         {
                             return new IntPtr(1); // 키 이벤트 소비
                         }
@@ -349,7 +349,7 @@ namespace Panseo.Views
             return 0;
         }
 
-        private bool HandleDrawingShortcut(int vk)
+        private bool HandleDrawingShortcut(int vk, ModifierKeys modifiers)
         {
             // ESC: 판서 모드 종료 및 마우스 모드로 복귀
             if (vk == 0x1B) // VK_ESCAPE
@@ -362,28 +362,17 @@ namespace Panseo.Views
                 return false;
             }
 
-            if (Keyboard.Modifiers != ModifierKeys.None) return false;
+            if (modifiers == ModifierKeys.Control)
+            {
+                if (vk == 0x5A) { Dispatcher.BeginInvoke((Action)(() => _overlayManager.Undo())); return true; }
+                if (vk == 0x59) { Dispatcher.BeginInvoke((Action)(() => _overlayManager.Redo())); return true; }
+                if (vk == 0x2E) { Dispatcher.BeginInvoke((Action)(() => BtnClearAll_Click(null, null))); return true; }
+            }
+            if (modifiers != ModifierKeys.None) return false;
 
             if (vk == 0x31 || vk == 0x61)
             {
                 Dispatcher.BeginInvoke((Action)(() => SetDrawingColor((Color)ColorConverter.ConvertFromString("#FFFF3B30"))));
-                return true;
-            }
-
-            if (vk == 0x5A) // Z: 되돌리기
-            {
-                Dispatcher.BeginInvoke((Action)(() => _overlayManager.Undo()));
-                return true;
-            }
-            if (vk == 0x59) // Y: 다시 실행
-            {
-                Dispatcher.BeginInvoke((Action)(() => _overlayManager.Redo()));
-                return true;
-            }
-
-            if (vk == 0x2E) // Delete: 전체 지우기
-            {
-                Dispatcher.BeginInvoke((Action)(() => BtnClearAll_Click(null, null)));
                 return true;
             }
 
@@ -979,21 +968,19 @@ namespace Panseo.Views
         private async void BtnSaveDrawing_Click(object sender, RoutedEventArgs e)
         {
             if (_overlayManager == null || _isCapturing) return;
-            var screen = _zoomWindow == null ? ChooseDrawingScreen() : null;
-            if (_zoomWindow == null && screen == null) return;
+            System.Windows.Forms.Screen screen;
+            bool includeBackground;
+            if (!ChooseDrawingSaveOptions(out screen, out includeBackground)) return;
             var drawing = _zoomWindow != null ? _zoomWindow.RenderDrawingOnly() : _overlayManager.RenderDrawing(screen);
             if (drawing == null)
             {
                 MessageBox.Show(this, "저장할 판서 내용이 없습니다.", "Panseo", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            var choice = MessageBox.Show(this, "화면 배경을 함께 저장할까요?\n\n예: 현재 화면과 판서\n아니요: 판서만 투명 배경",
-                "판서 PNG 저장", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-            if (choice == MessageBoxResult.Cancel) return;
             BitmapSource image = drawing;
-            if (choice == MessageBoxResult.Yes && _zoomWindow != null)
+            if (includeBackground && _zoomWindow != null)
                 image = _zoomWindow.RenderCapture();
-            else if (choice == MessageBoxResult.Yes)
+            else if (includeBackground)
             {
                 _isCapturing = true;
                 bool wasVisible = IsVisible, menuWasOpen = IsMenuOpen;
@@ -1021,38 +1008,71 @@ namespace Panseo.Views
             CaptureFiles.Save(this, image, "판서 이미지 저장");
         }
 
-        private System.Windows.Forms.Screen ChooseDrawingScreen()
+        private bool ChooseDrawingSaveOptions(out System.Windows.Forms.Screen screen, out bool includeBackground)
         {
+            screen = null;
+            includeBackground = false;
             var screens = System.Windows.Forms.Screen.AllScreens;
-            if (screens.Length == 1) return screens[0];
-            var dialog = new Window { Title = "저장할 판서 모니터 선택", Owner = this, Width = 380,
+            var dialog = new Window { Title = "판서 PNG 저장", Owner = this, Width = 380,
                 SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
-                Background = Brushes.White, Topmost = true };
-            var panel = new StackPanel { Margin = new Thickness(20) };
-            panel.Children.Add(new TextBlock { Text = "판서를 저장할 모니터를 선택하세요.",
-                FontSize = 15, Margin = new Thickness(0, 0, 0, 12) });
-            var list = new ListBox { Height = Math.Min(220, screens.Length * 36 + 8), FontSize = 13 };
-            for (int i = 0; i < screens.Length; i++)
+                WindowStyle = WindowStyle.None, AllowsTransparency = true,
+                Background = Brushes.Transparent, Topmost = true };
+            var card = new Border { Background = (Brush)FindResource("CardBgBrush"),
+                BorderBrush = (Brush)FindResource("BorderBrush"), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12), Padding = new Thickness(18) };
+            var panel = new StackPanel();
+            var header = new TextBlock { Text = "🖼  판서 PNG 저장", FontSize = 16, FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("TextPrimaryBrush"), Margin = new Thickness(0, 0, 0, 14),
+                Cursor = Cursors.SizeAll };
+            header.MouseLeftButtonDown += (s, e) => Win32.TryDragMove(dialog);
+            panel.Children.Add(header);
+            var list = new ListBox { Height = Math.Min(210, screens.Length * 36 + 8), FontSize = 12,
+                Background = (Brush)FindResource("ItemBgBrush"),
+                Foreground = (Brush)FindResource("TextPrimaryBrush"),
+                BorderBrush = (Brush)FindResource("BorderBrush") };
+            if (_zoomWindow == null && screens.Length > 1)
             {
-                var bounds = screens[i].Bounds;
-                list.Items.Add(string.Format("모니터 {0}{1}  ·  {2} × {3}  ·  위치 {4}, {5}",
-                    i + 1, screens[i].Primary ? " (주 화면)" : "", bounds.Width, bounds.Height, bounds.X, bounds.Y));
+                panel.Children.Add(new TextBlock { Text = "저장할 모니터", FontSize = 11,
+                    Foreground = (Brush)FindResource("TextSecondaryBrush"), Margin = new Thickness(0, 0, 0, 6) });
+                for (int i = 0; i < screens.Length; i++)
+                {
+                    var bounds = screens[i].Bounds;
+                    list.Items.Add(string.Format("모니터 {0}{1}  ·  {2} × {3}  ·  위치 {4}, {5}",
+                        i + 1, screens[i].Primary ? " (주 화면)" : "", bounds.Width, bounds.Height, bounds.X, bounds.Y));
+                }
+                list.SelectedIndex = Math.Max(0, Array.IndexOf(screens,
+                    System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position)));
+                panel.Children.Add(list);
             }
-            list.SelectedIndex = Math.Max(0, Array.IndexOf(screens,
-                System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position)));
-            panel.Children.Add(list);
+            panel.Children.Add(new TextBlock { Text = "PNG 배경", FontSize = 11,
+                Foreground = (Brush)FindResource("TextSecondaryBrush"), Margin = new Thickness(0, 14, 0, 6) });
+            var background = new RadioButton { Content = "화면 배경과 판서 함께 저장", IsChecked = true,
+                GroupName = "DrawingSaveBackground", Foreground = (Brush)FindResource("TextPrimaryBrush"),
+                Margin = new Thickness(4, 2, 0, 8) };
+            var transparent = new RadioButton { Content = "판서만 투명 배경으로 저장",
+                GroupName = "DrawingSaveBackground", Foreground = (Brush)FindResource("TextPrimaryBrush"),
+                Margin = new Thickness(4, 2, 0, 0) };
+            panel.Children.Add(background);
+            panel.Children.Add(transparent);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
             var cancel = new Button { Content = "취소", Width = 72, Height = 34,
-                Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
-            var confirm = new Button { Content = "선택", Width = 72, Height = 34, IsDefault = true };
-            confirm.Click += (s, e) => { if (list.SelectedIndex >= 0) dialog.DialogResult = true; };
+                Margin = new Thickness(0, 0, 8, 0), IsCancel = true,
+                Style = (Style)FindResource("SidebarButtonStyle") };
+            var confirm = new Button { Content = "계속", Width = 72, Height = 34, IsDefault = true,
+                Background = (Brush)FindResource("AccentBrush"), Foreground = Brushes.Black,
+                Style = (Style)FindResource("SidebarButtonStyle") };
+            confirm.Click += (s, e) => dialog.DialogResult = true;
             buttons.Children.Add(cancel);
             buttons.Children.Add(confirm);
             panel.Children.Add(buttons);
-            dialog.Content = panel;
-            return dialog.ShowDialog() == true ? screens[list.SelectedIndex] : null;
+            card.Child = panel;
+            dialog.Content = card;
+            if (dialog.ShowDialog() != true) return false;
+            screen = _zoomWindow == null && screens.Length > 1 ? screens[list.SelectedIndex] : screens[0];
+            includeBackground = background.IsChecked == true;
+            return true;
         }
 
         private void BtnPinScreenshot_Click(object sender, RoutedEventArgs e)

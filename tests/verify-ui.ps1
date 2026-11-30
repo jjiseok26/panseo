@@ -99,10 +99,16 @@ if ([Panseo.Models.AppSettings]::Instance.PointerShape -ne [Panseo.Models.Pointe
 $selectPointer = $window.GetType().GetMethod('SelectPointerShape', [Reflection.BindingFlags]'Instance,NonPublic')
 [void]$selectPointer.Invoke($window, @([Panseo.Models.PointerShape]::CircleHighlight))
 $shortcut = $window.GetType().GetMethod('HandleDrawingShortcut', [Reflection.BindingFlags]'Instance,NonPublic')
-foreach ($key in 0x50, 0x48, 0x41, 0x52, 0x4F, 0x4C, 0x54, 0x45, 0x31, 0x36, 0x2E, 0x4E, 0x4D, 0x5A, 0x59) {
-    if (-not $shortcut.Invoke($window, @([int]$key))) { throw "Drawing mode key missing: $key" }
+foreach ($key in 0x50, 0x48, 0x41, 0x52, 0x4F, 0x4C, 0x54, 0x45, 0x31, 0x36, 0x4E, 0x4D) {
+    if (-not $shortcut.Invoke($window, @([int]$key,[Windows.Input.ModifierKeys]::None))) { throw "Drawing mode key missing: $key" }
 }
-if ($shortcutSource -notmatch 'vk == 0x43.*C: 색상 선택' -or $shortcutSource -notmatch 'if \(isDrawingActive\)') { throw 'Drawing color picker or mode guard missing' }
+foreach ($key in 0x5A, 0x59, 0x2E) {
+    if ($shortcut.Invoke($window, @([int]$key,[Windows.Input.ModifierKeys]::None)) -or
+        -not $shortcut.Invoke($window, @([int]$key,[Windows.Input.ModifierKeys]::Control))) { throw "Ctrl editing shortcut failed: $key" }
+}
+if ($shortcut.Invoke($window, @([int]0x50,[Windows.Input.ModifierKeys]::Control)) -or
+    $shortcutSource -notmatch 'vk == 0x43.*C: 색상 선택' -or
+    $shortcutSource -notmatch 'if \(isDrawingActive \|\| \(_isMenuOpen') { throw 'Drawing color picker or mode guard missing' }
 # Verify that the entire menu also fits a small viewport without scrolling.
 foreach ($size in @(@(320, 480), @(350, 600))) {
     $card.Measure([Windows.Size]::new($size[0], $size[1]))

@@ -184,7 +184,9 @@ namespace Panseo.Views
                 if (TargetScreen != null && TargetScreen.Bounds.Contains(wheel.pt.X, wheel.pt.Y))
                 {
                     int delta = (short)(wheel.mouseData >> 16);
-                    if (delta != 0 && Win32.GetAsyncKeyState(0x11) < 0)
+                    if (delta != 0 && Win32.GetAsyncKeyState(0x12) < 0 && Win32.GetAsyncKeyState(0x11) >= 0 &&
+                        AppSettings.Instance.CurrentTool == DrawingTool.None && AppSettings.Instance.PointerShape != PointerShape.None &&
+                        !IsCaptureEditorActive())
                     {
                         Dispatcher.BeginInvoke((Action)(() => AppSettings.Instance.PointerSize =
                             FloatingToolbarWindow.NextPointerSize(AppSettings.Instance.PointerSize, Math.Sign(delta) * 5)));
@@ -224,6 +226,14 @@ namespace Panseo.Views
         internal static double NextThickness(double current, int delta)
         {
             return Math.Max(2, Math.Min(24, current + Math.Sign(delta)));
+        }
+
+        private static bool IsCaptureEditorActive()
+        {
+            if (Application.Current == null) return false;
+            foreach (Window window in Application.Current.Windows)
+                if (window is CaptureEditorWindow && window.IsActive) return true;
+            return false;
         }
 
         internal BitmapSource RenderDrawing()
