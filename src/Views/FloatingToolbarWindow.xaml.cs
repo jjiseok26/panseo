@@ -188,7 +188,9 @@ namespace Panseo.Views
                 if (id == HOTKEY_ID_ZOOM || id == HOTKEY_ID_ZOOM_NUMPAD) { ToggleScreenZoom(); handled = true; return IntPtr.Zero; }
                 if (id == HOTKEY_ID_DRAWING || id == HOTKEY_ID_DRAWING_NUMPAD)
                 {
-                    if (GetActiveCaptureEditor() == null || _zoomWindow != null) ToggleDrawingMode();
+                    var editor = GetActiveCaptureEditor();
+                    if (editor != null && _zoomWindow == null) editor.ToggleDrawingMode();
+                    else ToggleDrawingMode();
                     handled = true;
                     return IntPtr.Zero;
                 }
@@ -258,8 +260,13 @@ namespace Panseo.Views
                     (Win32.GetAsyncKeyState(0x10) & 0x8000) != 0,
                     (Win32.GetAsyncKeyState(0x12) & 0x8000) != 0))
                 {
-                    if (!_drawingShortcutDown && !_isCapturing && (GetActiveCaptureEditor() == null || _zoomWindow != null))
-                        Dispatcher.BeginInvoke((Action)(() => ToggleDrawingMode()));
+                    if (!_drawingShortcutDown && !_isCapturing)
+                        Dispatcher.BeginInvoke((Action)(() =>
+                        {
+                            var editor = GetActiveCaptureEditor();
+                            if (editor != null && _zoomWindow == null) editor.ToggleDrawingMode();
+                            else ToggleDrawingMode();
+                        }));
                     _drawingShortcutDown = true;
                     return new IntPtr(1);
                 }

@@ -43,6 +43,12 @@ if ($pointerKey.Invoke($null,@([int]0xBB,[Windows.Input.ModifierKeys]::None)) -n
     $pointerKey.Invoke($null,@([int]0x6D,[Windows.Input.ModifierKeys]::Control)) -ne -5) { throw 'Pointer size keys intercept ordinary typing' }
 $thickness = [Panseo.Views.OverlayWindow].GetMethod('NextThickness',[Reflection.BindingFlags]'Static,NonPublic')
 if ($thickness.Invoke($null,@([double]4,[int]120)) -ne 5 -or $thickness.Invoke($null,@([double]2,[int]-120)) -ne 2 -or $thickness.Invoke($null,@([double]24,[int]120)) -ne 24) { throw 'Drawing wheel thickness bounds failed' }
+$overlay = [Panseo.Views.OverlayWindow]::new([Windows.Forms.Screen]::PrimaryScreen)
+$overlay.GetType().GetField('_fullScreen',[Reflection.BindingFlags]'Instance,NonPublic').SetValue($overlay,$false)
+$overlay.GetType().GetField('_compactX',[Reflection.BindingFlags]'Instance,NonPublic').SetValue($overlay,460)
+$overlay.GetType().GetField('_compactY',[Reflection.BindingFlags]'Instance,NonPublic').SetValue($overlay,360)
+$local = $overlay.GetType().GetMethod('LocalPointFromScreen',[Reflection.BindingFlags]'Instance,NonPublic').Invoke($overlay,@([Windows.Point]::new(600,500)))
+if ($local.X -ne 140 -or $local.Y -ne 140) { throw 'Compact highlight did not remain centered on the cursor' }
 $settings = [Panseo.Models.AppSettings]::Instance
 $settingsPath = Join-Path $root ('tests\Panseo-settings-' + [guid]::NewGuid().ToString('N') + '.json')
 $saveSettings = $settings.GetType().GetMethod('Save',[Reflection.BindingFlags]'Instance,NonPublic',$null,[Type[]]@([string]),$null)

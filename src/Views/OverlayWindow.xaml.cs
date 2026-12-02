@@ -164,10 +164,19 @@ namespace Panseo.Views
             _compactX = x; _compactY = y; _compactPixels = pixels;
             foreach (var ripple in _ripples)
             {
-                var point = PointFromScreen(ripple.ScreenPoint);
+                var point = LocalPointFromScreen(ripple.ScreenPoint);
                 ripple.Offset.X = point.X - ripple.LocalPoint.X;
                 ripple.Offset.Y = point.Y - ripple.LocalPoint.Y;
             }
+        }
+
+        internal Point LocalPointFromScreen(Point screenPoint)
+        {
+            if (_fullScreen) return PointFromScreen(screenPoint);
+            var source = System.Windows.PresentationSource.FromVisual(this);
+            var device = source != null && source.CompositionTarget != null
+                ? source.CompositionTarget.TransformToDevice : Matrix.Identity;
+            return new Point((screenPoint.X - _compactX) / device.M11, (screenPoint.Y - _compactY) / device.M22);
         }
 
         public void UpdateTargetScreen(Screen newScreen)
@@ -374,7 +383,7 @@ namespace Panseo.Views
             if (_hasMousePosition && _lastMouseScreenPos.X == pt.X && _lastMouseScreenPos.Y == pt.Y) return;
             _hasMousePosition = true;
             _lastMouseScreenPos = new Point(pt.X, pt.Y);
-            Point localPos = this.PointFromScreen(_lastMouseScreenPos);
+            Point localPos = LocalPointFromScreen(_lastMouseScreenPos);
 
             // 포인터 위치 업데이트 및 표시
             if (_pointerElement != null)
@@ -504,7 +513,7 @@ namespace Panseo.Views
 
         private void TriggerClickRipple(Point screenPos, Color rippleColor)
         {
-            Point localPos = this.PointFromScreen(screenPos);
+            Point localPos = LocalPointFromScreen(screenPos);
             double initialSize = 16.0;
             double targetSize = Math.Max(70.0, AppSettings.Instance.PointerSize * 1.2);
 

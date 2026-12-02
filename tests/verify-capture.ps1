@@ -81,6 +81,13 @@ if ($dimensions.Text -notlike '*70*80*') { throw 'Capture dimensions missing' }
 [Panseo.Models.AppSettings]::Instance.DrawingColor = [Windows.Media.Colors]::Red
 [Panseo.Models.AppSettings]::Instance.StrokeThickness = 4
 $editor = [Panseo.Views.CaptureEditorWindow]::new($image)
+$drawingKey = $editor.GetType().GetMethod('HandleDrawingKey',[Reflection.BindingFlags]'Instance,NonPublic')
+foreach ($case in @(@('P','Pen'),@('H','Highlighter'),@('A','Arrow'),@('R','Rectangle'),@('O','Ellipse'),@('L','Line'),@('T','Text'),@('E','Eraser'),@('N','Number'),@('M','None'))) {
+    if (-not $drawingKey.Invoke($editor,@([Windows.Input.Key]$case[0])) -or $editor.CurrentTool.ToString() -ne $case[1]) { throw "Capture editor shortcut failed: $($case[0])" }
+}
+if (-not $drawingKey.Invoke($editor,@([Windows.Input.Key]::D2)) -or
+    [Panseo.Models.AppSettings]::Instance.DrawingColor -ne [Windows.Media.Color]::FromRgb(255,235,59) -or
+    $drawingKey.Invoke($editor,@([Windows.Input.Key]::F8))) { throw 'Capture editor color or unrelated key failed' }
 $toolPanel = $editor.Content.Children[0]
 $groups = @($toolPanel.Children)
 if ($groups.Count -ne 3 -or $groups[0].Tag -ne '그리기' -or $groups[1].Tag -ne '색상 · 굵기' -or $groups[2].Tag -ne '편집 · 파일') { throw 'Capture toolbar groups missing' }
@@ -88,7 +95,7 @@ $groupPanels = @($groups | ForEach-Object { $_.Child.Children[1] })
 $toolbarControls = @($groupPanels | ForEach-Object { $_.Children })
 $colors = @($toolbarControls | Where-Object { $_ -is [Windows.Controls.Button] -and $_.ToolTip -eq '빨강' })
 $stroke = @($toolbarControls | Where-Object { $_ -is [Windows.Controls.Slider] })
-$picker = @($toolbarControls | Where-Object { $_ -is [Windows.Controls.Button] -and $_.ToolTip -eq '색상 선택' })
+$picker = @($toolbarControls | Where-Object { $_ -is [Windows.Controls.Button] -and $_.ToolTip -eq '색상 선택 (C)' })
 if ($colors.Count -ne 1 -or $stroke.Count -ne 1 -or $picker.Count -ne 1) { throw 'Capture color, picker, or stroke controls missing' }
 $iconControls = @($toolbarControls | Where-Object { $_ -is [Windows.Controls.Primitives.ButtonBase] })
 foreach ($control in $iconControls) {
@@ -96,7 +103,7 @@ foreach ($control in $iconControls) {
 }
 if ($iconControls.Count -lt 16) { throw 'Capture editor toolbar actions missing' }
 $eraser = @($iconControls | Where-Object { $_.ToolTip -like '지우개*' })[0]
-$clear = @($iconControls | Where-Object { $_.ToolTip -eq '전체 지우기' })[0]
+$clear = @($iconControls | Where-Object { $_.ToolTip -like '전체 지우기*' })[0]
 $fileButton = @($iconControls | Where-Object { $_.ToolTip -like '파일로 저장하기*' })[0]
 $copyButton = @($iconControls | Where-Object { $_.ToolTip -like '이미지 복사*' })[0]
 if ($eraser.Content -isnot [Windows.Controls.Canvas] -or $clear.Content -ne '🗑' -or -not $fileButton -or -not $copyButton) { throw 'Eraser, trash, copy, or file save action missing' }
