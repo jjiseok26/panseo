@@ -493,6 +493,7 @@ namespace Panseo.Views
             if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.D1)
             { AppSettings.Instance.DrawingColor = Colors.Red; e.Handled = true; return; }
             if (Keyboard.Modifiers != ModifierKeys.Control) return;
+            if ((e.Key == Key.Z || e.Key == Key.Y) && _tool == DrawingTool.None) return;
             switch (e.Key)
             {
                 case Key.D2: case Key.NumPad2: ToggleDrawingMode(); break;

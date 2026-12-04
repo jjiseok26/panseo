@@ -27,6 +27,7 @@ namespace Panseo.Models
         private double _pointerSize = 65.0; // 지름
         private Color _pointerColor = Color.FromArgb(160, 255, 235, 59); // 반투명 노란색 기본
         private bool _isClickRippleEnabled = true;
+        private CursorShape _cursorShape = CursorShape.WindowsWhite;
 
         // 드로잉 관련 설정
         private DrawingTool _currentTool = DrawingTool.None;
@@ -49,6 +50,7 @@ namespace Panseo.Models
             public double PointerSize { get; set; }
             public string PointerColor { get; set; }
             public bool ClickRipple { get; set; }
+            public int CursorShape { get; set; }
             public int CurrentTool { get; set; }
             public string DrawingColor { get; set; }
             public double StrokeThickness { get; set; }
@@ -81,6 +83,7 @@ namespace Panseo.Models
                 if (saved.PointerSize >= 20 && saved.PointerSize <= 160) PointerSize = saved.PointerSize;
                 if (!string.IsNullOrEmpty(saved.PointerColor)) PointerColor = (Color)ColorConverter.ConvertFromString(saved.PointerColor);
                 IsClickRippleEnabled = saved.ClickRipple;
+                if (Enum.IsDefined(typeof(CursorShape), saved.CursorShape)) CursorShape = (CursorShape)saved.CursorShape;
                 if (Enum.IsDefined(typeof(DrawingTool), saved.CurrentTool)) CurrentTool = (DrawingTool)saved.CurrentTool;
                 if (!string.IsNullOrEmpty(saved.DrawingColor)) DrawingColor = (Color)ColorConverter.ConvertFromString(saved.DrawingColor);
                 if (saved.StrokeThickness >= 2 && saved.StrokeThickness <= 24) StrokeThickness = saved.StrokeThickness;
@@ -105,6 +108,7 @@ namespace Panseo.Models
             {
                 Schema = 1, PointerShape = (int)PointerShape, PointerSize = PointerSize,
                 PointerColor = PointerColor.ToString(), ClickRipple = IsClickRippleEnabled,
+                CursorShape = (int)CursorShape,
                 CurrentTool = (int)CurrentTool, DrawingColor = DrawingColor.ToString(),
                 StrokeThickness = StrokeThickness, FontSize = FontSize,
                 Blackboard = IsBlackboardActive, NumberSize = NumberSize,
@@ -202,6 +206,19 @@ namespace Panseo.Models
                 {
                     _isClickRippleEnabled = value;
                     OnPropertyChanged("IsClickRippleEnabled");
+                }
+            }
+        }
+
+        public CursorShape CursorShape
+        {
+            get { return _cursorShape; }
+            set
+            {
+                if (_cursorShape != value)
+                {
+                    _cursorShape = value;
+                    OnPropertyChanged("CursorShape");
                 }
             }
         }

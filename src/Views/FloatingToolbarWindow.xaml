@@ -324,9 +324,14 @@
                         <!-- 섹션 3: 🛠️ 칠판 및 편집 작업 -->
                         <Border Background="{StaticResource ItemBgBrush}" BorderBrush="#15FFFFFF" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0">
                             <StackPanel Orientation="Vertical">
-                                <TextBlock Text="🛠️ 빠른 도구 &amp; 편집" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
-
-                                <CheckBox x:Name="ChkBlackboard" Content="⬛ 칠판 배경 깔기 (Ctrl+F4)" Foreground="#E2E8F0" FontSize="11" Margin="2,2,0,6" Checked="ChkBlackboard_Changed" Unchecked="ChkBlackboard_Changed"/>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TxtQuickToolsTitle" Text="🛠️ 빠른 도구 &amp; 편집" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <CheckBox x:Name="ChkBlackboard" Grid.Column="1" Content="⬛ 칠판 배경 깔기 (Ctrl+F4)" Foreground="#E2E8F0" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="ChkBlackboard_Changed" Unchecked="ChkBlackboard_Changed"/>
+                                </Grid>
 
                                 <UniformGrid Columns="2">
                                     <Button x:Name="BtnUndo" Content="↩ 되돌리기 [Ctrl+Z]" Style="{StaticResource SidebarButtonStyle}" Click="BtnUndo_Click" ToolTip="Ctrl+Z"/>
@@ -344,6 +349,7 @@
                                         <TextBlock TextAlignment="Center" FontSize="10">📌 새 영역 고정<LineBreak/><Run Text="F3: 붙여넣기" FontSize="9"/></TextBlock>
                                     </Button>
                                     <Button x:Name="BtnSaveDrawing" Content="🖼 판서 PNG 저장" Style="{StaticResource SidebarButtonStyle}" Click="BtnSaveDrawing_Click" ToolTip="모니터와 배경 포함 여부를 선택해 PNG 파일로 저장"/>
+                                    <Button x:Name="BtnCursorShape" Content="🖱 포인터: 흰색" Style="{StaticResource SidebarButtonStyle}" Click="BtnCursorShape_Click" ToolTip="Windows 기본 마우스 포인터 스타일 선택"/>
                                 </UniformGrid>
                             </StackPanel>
                         </Border>

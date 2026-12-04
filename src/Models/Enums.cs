@@ -11,6 +11,14 @@ namespace Panseo.Models
         None             // 끄기
     }
 
+    public enum CursorShape
+    {
+        WindowsWhite,    // Windows 흰색 화살표
+        WindowsBlack,    // Windows 검정 화살표
+        WindowsInverted, // 배경색 반전 화살표
+        WindowsAccent    // 강조색 화살표
+    }
+
     public enum DrawingTool
     {
         None,        // 드로잉 안함 (마우스 일반 조작 모드)

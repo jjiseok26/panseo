@@ -215,6 +215,10 @@ namespace Panseo.Views
                 {
                     UpdatePointerVisual();
                 }
+                else if (propName == "CursorShape")
+                {
+                    UpdateClickThrough();
+                }
                 else if (propName == "IsBlackboardActive")
                 {
                     BlackboardLayer.Visibility = AppSettings.Instance.IsBlackboardActive ? Visibility.Visible : Visibility.Collapsed;
@@ -262,7 +266,8 @@ namespace Panseo.Views
             {
                 Win32.SetClickThrough(_hwnd, false);
                 this.IsHitTestVisible = true;
-                this.Cursor = AppSettings.Instance.CurrentTool == DrawingTool.Text ? Cursors.IBeam : Cursors.Cross;
+                this.Cursor = AppSettings.Instance.CurrentTool == DrawingTool.Text
+                    ? Cursors.IBeam : CursorForShape(AppSettings.Instance.CursorShape);
             }
             else
             {
@@ -271,6 +276,11 @@ namespace Panseo.Views
                 this.IsHitTestVisible = false;
                 this.Cursor = Cursors.Arrow;
             }
+        }
+
+        internal static System.Windows.Input.Cursor CursorForShape(CursorShape shape)
+        {
+            return WindowsPointerCursorFactory.GetCursor(shape);
         }
 
         private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -357,8 +367,16 @@ namespace Panseo.Views
             Win32.POINT pt;
             if (!Win32.GetCursorPos(out pt)) return;
 
+            UpdatePointerPosition(new Point(pt.X, pt.Y), false);
+        }
+
+        internal void UpdatePointerPosition(Point screenPoint, bool force)
+        {
+            int screenX = (int)screenPoint.X;
+            int screenY = (int)screenPoint.Y;
+
             // 마우스 커서가 현재 모니터(TargetScreen) 내에 위치하는지 검사
-            bool isInsideThisMonitor = TargetScreen != null && TargetScreen.Bounds.Contains(pt.X, pt.Y);
+            bool isInsideThisMonitor = TargetScreen != null && TargetScreen.Bounds.Contains(screenX, screenY);
             UpdateOverlayVisibility(isInsideThisMonitor);
 
             if (!isInsideThisMonitor)
@@ -380,9 +398,9 @@ namespace Panseo.Views
 
             // 마우스가 현재 모니터 안에 있는 경우
             _spotlightOutside = false;
-            if (_hasMousePosition && _lastMouseScreenPos.X == pt.X && _lastMouseScreenPos.Y == pt.Y) return;
+            if (!force && _hasMousePosition && _lastMouseScreenPos.X == screenPoint.X && _lastMouseScreenPos.Y == screenPoint.Y) return;
             _hasMousePosition = true;
-            _lastMouseScreenPos = new Point(pt.X, pt.Y);
+            _lastMouseScreenPos = screenPoint;
             Point localPos = LocalPointFromScreen(_lastMouseScreenPos);
 
             // 포인터 위치 업데이트 및 표시
@@ -404,6 +422,12 @@ namespace Panseo.Views
             }
         }
 
+        private void RefreshPointerPosition()
+        {
+            Win32.POINT pt;
+            if (Win32.GetCursorPos(out pt)) UpdatePointerPosition(new Point(pt.X, pt.Y), true);
+        }
+
         private void UpdatePointerVisual()
         {
             _hasMousePosition = false;
@@ -418,6 +442,7 @@ namespace Panseo.Views
             if (settings.PointerShape == PointerShape.Spotlight)
             {
                 SpotlightLayer.Visibility = Visibility.Visible;
+                RefreshPointerPosition();
                 return;
             }
             else
@@ -499,6 +524,9 @@ namespace Panseo.Views
             if (_pointerElement != null)
             {
                 PointerCanvas.Children.Add(_pointerElement);
+                // 크기 변경(Alt+휠) 직후에도 새 요소가 좌상단에 잠깐 나타나지 않도록
+                // 다음 타이머 틱을 기다리지 않고 현재 커서 좌표에 즉시 배치한다.
+                RefreshPointerPosition();
             }
         }
 
@@ -845,12 +873,14 @@ namespace Panseo.Views
                 }
                 e.Handled = true;
             }
-            else if (e.Key == Key.Z && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            else if (e.Key == Key.Z && AppSettings.Instance.CurrentTool != DrawingTool.None &&
+                (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
             {
                 Undo();
                 e.Handled = true;
             }
-            else if (e.Key == Key.Y && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            else if (e.Key == Key.Y && AppSettings.Instance.CurrentTool != DrawingTool.None &&
+                (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
             {
                 Redo();
                 e.Handled = true;

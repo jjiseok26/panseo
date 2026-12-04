@@ -92,6 +92,9 @@ namespace Panseo
                 _toolbarWindow = new FloatingToolbarWindow(_overlayManager);
                 Panseo.Models.AppSettings.Instance.Load();
                 _toolbarWindow.RestoreSettings();
+                // 이전 비정상 종료로 남았을 수 있는 임시 커서를 먼저 복원한 뒤 저장된 스타일을 적용한다.
+                WindowsPointerCursorFactory.RestoreSystemCursors();
+                WindowsPointerCursorFactory.ApplySystemCursor(Panseo.Models.AppSettings.Instance.CursorShape);
                 ToolbarWindow = _toolbarWindow;
                 _toolbarWindow.Show();
                 if (_showRequested) ShowToolbar();
@@ -255,6 +258,8 @@ namespace Panseo
 
         protected override void OnExit(ExitEventArgs e)
         {
+            // Panseo가 Windows 기본 화살표에 적용한 임시 스타일을 사용자 커서 구성으로 되돌린다.
+            WindowsPointerCursorFactory.RestoreSystemCursors();
             if (_showRegistration != null) { _showRegistration.Unregister(null); _showRegistration = null; }
             if (_showSignal != null) { _showSignal.Dispose(); _showSignal = null; }
             if (_toolbarWindow != null)

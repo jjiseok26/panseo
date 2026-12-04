@@ -319,9 +319,9 @@ namespace Panseo.Views
                         return new IntPtr(1);
                     }
                     bool isDrawingActive = AppSettings.Instance.CurrentTool != DrawingTool.None;
-                    // 실행 취소/다시 실행/전체 지우기는 메뉴가 접혀 있어도 항상 동작한다.
+                    // 전체 지우기는 메뉴가 접혀 있어도 동작하지만, 실행 취소/다시 실행은 판서 모드에서만 사용한다.
                     // 단일 키 도구 단축키는 판서 모드에서만 사용한다.
-                    if (IsCanvasEditingShortcut(vk, modifiers) ||
+                    if (IsCanvasEditingShortcut(vk, modifiers, isDrawingActive) ||
                         isDrawingActive || (_isMenuOpen && modifiers == ModifierKeys.Control))
                     {
                         if (HandleDrawingShortcut(vk, modifiers))
@@ -370,10 +370,11 @@ namespace Panseo.Views
             return modifiers;
         }
 
-        internal static bool IsCanvasEditingShortcut(int key, ModifierKeys modifiers)
+        internal static bool IsCanvasEditingShortcut(int key, ModifierKeys modifiers, bool isDrawingActive)
         {
-            return modifiers == ModifierKeys.Control &&
-                (key == 0x5A || key == 0x59 || key == 0x2E); // Ctrl+Z, Ctrl+Y, Ctrl+Delete
+            if (modifiers != ModifierKeys.Control) return false;
+            if (key == 0x2E) return true; // Ctrl+Delete
+            return isDrawingActive && (key == 0x5A || key == 0x59); // Ctrl+Z, Ctrl+Y
         }
 
         private bool HandleDrawingShortcut(int vk, ModifierKeys modifiers)
@@ -391,6 +392,8 @@ namespace Panseo.Views
 
             if (modifiers == ModifierKeys.Control)
             {
+                if ((vk == 0x5A || vk == 0x59) && AppSettings.Instance.CurrentTool == DrawingTool.None)
+                    return false;
                 if (vk == 0x5A) { Dispatcher.BeginInvoke((Action)(() => _overlayManager.Undo())); return true; }
                 if (vk == 0x59) { Dispatcher.BeginInvoke((Action)(() => _overlayManager.Redo())); return true; }
                 if (vk == 0x2E) { Dispatcher.BeginInvoke((Action)(() => BtnClearAll_Click(null, null))); return true; }
@@ -546,6 +549,13 @@ namespace Panseo.Views
                 else if (e.PropertyName == "PointerShape")
                 {
                     UpdatePointerRadioButtons(AppSettings.Instance.PointerShape);
+                }
+                else if (e.PropertyName == "CursorShape")
+                {
+                    UpdateCursorShapeButton();
+                    var app = Application.Current as App;
+                    if (app != null)
+                        WindowsPointerCursorFactory.ApplySystemCursor(AppSettings.Instance.CursorShape);
                 }
             }));
         }
@@ -709,6 +719,7 @@ namespace Panseo.Views
             ChkClickRipple.IsChecked = settings.IsClickRippleEnabled;
             ChkBlackboard.IsChecked = settings.IsBlackboardActive;
             UpdatePointerRadioButtons(settings.PointerShape);
+            UpdateCursorShapeButton();
             UpdateToolRadioButtons(settings.CurrentTool);
             if (settings.CurrentTool != DrawingTool.None) _lastActiveDrawingTool = settings.CurrentTool;
             if (settings.PointerShape != PointerShape.None) _lastActivePointerShape = settings.PointerShape;
@@ -843,6 +854,76 @@ namespace Panseo.Views
         private void ChkClickRipple_Changed(object sender, RoutedEventArgs e)
         {
             AppSettings.Instance.IsClickRippleEnabled = ChkClickRipple.IsChecked == true;
+        }
+
+        private void BtnCursorShape_Click(object sender, RoutedEventArgs e)
+        {
+            var menu = new ContextMenu();
+            AddCursorShapeMenuItem(menu, CursorShape.WindowsWhite, "Windows 흰색");
+            AddCursorShapeMenuItem(menu, CursorShape.WindowsBlack, "Windows 검정");
+            AddCursorShapeMenuItem(menu, CursorShape.WindowsInverted, "Windows 반전");
+            AddCursorShapeMenuItem(menu, CursorShape.WindowsAccent, "강조색 (연두)");
+            menu.PlacementTarget = BtnCursorShape;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            menu.IsOpen = true;
+        }
+
+        private void AddCursorShapeMenuItem(ContextMenu menu, CursorShape shape, string label)
+        {
+            var item = new MenuItem
+            {
+                Header = label,
+                Icon = CreateCursorShapePreview(shape),
+                Tag = shape,
+                IsCheckable = true,
+                IsChecked = AppSettings.Instance.CursorShape == shape
+            };
+            item.Click += (s, e) => AppSettings.Instance.CursorShape = (CursorShape)((MenuItem)s).Tag;
+            menu.Items.Add(item);
+        }
+
+        private static FrameworkElement CreateCursorShapePreview(CursorShape shape)
+        {
+            var canvas = new Canvas { Width = 22, Height = 22 };
+            if (shape == CursorShape.WindowsInverted)
+            {
+                canvas.Children.Add(new Border
+                {
+                    Width = 20,
+                    Height = 14,
+                    Background = Brushes.Black,
+                    Margin = new Thickness(1, 4, 0, 0)
+                });
+            }
+            var arrow = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 4,2 L 4,20 L 9,15 L 13,23 L 16,21.5 L 12,14 L 20,14 Z"),
+                Fill = shape == CursorShape.WindowsBlack ? Brushes.Black :
+                    shape == CursorShape.WindowsAccent ? new SolidColorBrush(Color.FromRgb(180, 255, 0)) : Brushes.White,
+                Stroke = shape == CursorShape.WindowsBlack ? Brushes.White : Brushes.Black,
+                StrokeThickness = 1,
+                Stretch = Stretch.Uniform,
+                Width = 18,
+                Height = 21
+            };
+            Canvas.SetLeft(arrow, 2);
+            Canvas.SetTop(arrow, 0);
+            canvas.Children.Add(arrow);
+            return canvas;
+        }
+
+        private void UpdateCursorShapeButton()
+        {
+            if (BtnCursorShape == null) return;
+            string label;
+            switch (AppSettings.Instance.CursorShape)
+            {
+                case CursorShape.WindowsBlack: label = "검정"; break;
+                case CursorShape.WindowsInverted: label = "반전"; break;
+                case CursorShape.WindowsAccent: label = "강조색"; break;
+                default: label = "흰색"; break;
+            }
+            BtnCursorShape.Content = "🖱 포인터: " + label;
         }
 
         public void TogglePointerEffect()

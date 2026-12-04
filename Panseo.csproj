@@ -89,6 +89,7 @@
     <Compile Include="src\Helpers\AutoUpdater.cs" />
     <Compile Include="src\Views\UpdateInstallWindow.cs" />
     <Compile Include="src\Helpers\DrawingHelper.cs" />
+    <Compile Include="src\Helpers\WindowsPointerCursorFactory.cs" />
     <Compile Include="src\Helpers\OverlayWindowManager.cs" />
     <Compile Include="src\Models\AppSettings.cs" />
     <Compile Include="src\Models\Enums.cs" />
