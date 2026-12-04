@@ -3,6 +3,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 $root = Split-Path $PSScriptRoot -Parent
 [void][Reflection.Assembly]::LoadFrom((Join-Path $root 'bin\Release\Panseo.exe'))
 $window = New-Object Panseo.Views.FloatingToolbarWindow -ArgumentList (, $null)
+if (-not $window.ShowInTaskbar) { throw 'Main toolbar is missing from the Windows taskbar' }
 $window.OpenMenu()
 $window.UpdateLayout()
 $layout = $window.FindName('MenuLayout')
@@ -41,6 +42,12 @@ if ($pointerKey.Invoke($null,@([int]0xBB,[Windows.Input.ModifierKeys]::None)) -n
     $pointerKey.Invoke($null,@([int]0xBD,[Windows.Input.ModifierKeys]::None)) -ne 0 -or
     $pointerKey.Invoke($null,@([int]0x6B,[Windows.Input.ModifierKeys]::Control)) -ne 5 -or
     $pointerKey.Invoke($null,@([int]0x6D,[Windows.Input.ModifierKeys]::Control)) -ne -5) { throw 'Pointer size keys intercept ordinary typing' }
+$canvasShortcut = $window.GetType().GetMethod('IsCanvasEditingShortcut',[Reflection.BindingFlags]'Static,NonPublic')
+foreach ($key in 0x5A,0x59,0x2E) {
+    if (-not $canvasShortcut.Invoke($null,@([int]$key,[Windows.Input.ModifierKeys]::Control)) -or
+        $canvasShortcut.Invoke($null,@([int]$key,[Windows.Input.ModifierKeys]::None))) { throw "Collapsed canvas shortcut failed: $key" }
+}
+if ($canvasShortcut.Invoke($null,@([int]0x50,[Windows.Input.ModifierKeys]::Control))) { throw 'Tool key was treated as a global canvas shortcut' }
 $thickness = [Panseo.Views.OverlayWindow].GetMethod('NextThickness',[Reflection.BindingFlags]'Static,NonPublic')
 if ($thickness.Invoke($null,@([double]4,[int]120)) -ne 5 -or $thickness.Invoke($null,@([double]2,[int]-120)) -ne 2 -or $thickness.Invoke($null,@([double]24,[int]120)) -ne 24) { throw 'Drawing wheel thickness bounds failed' }
 $overlay = [Panseo.Views.OverlayWindow]::new([Windows.Forms.Screen]::PrimaryScreen)
@@ -114,7 +121,8 @@ foreach ($key in 0x5A, 0x59, 0x2E) {
 }
 if ($shortcut.Invoke($window, @([int]0x50,[Windows.Input.ModifierKeys]::Control)) -or
     $shortcutSource -notmatch 'vk == 0x43.*C: 색상 선택' -or
-    $shortcutSource -notmatch 'if \(isDrawingActive \|\| \(_isMenuOpen') { throw 'Drawing color picker or mode guard missing' }
+    $shortcutSource -notmatch 'ModifierKeys modifiers = GetGlobalModifiers\(\)' -or
+    $shortcutSource -notmatch 'IsCanvasEditingShortcut\(vk, modifiers\)') { throw 'Drawing color picker or mode guard missing' }
 # Verify that the entire menu also fits a small viewport without scrolling.
 foreach ($size in @(@(320, 480), @(350, 600))) {
     $card.Measure([Windows.Size]::new($size[0], $size[1]))

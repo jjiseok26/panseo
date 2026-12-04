@@ -298,8 +298,9 @@ namespace Panseo.Views
             {
                 var kbd = (Win32.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Win32.KBDLLHOOKSTRUCT));
                 int vk = (int)kbd.vkCode;
+                ModifierKeys modifiers = GetGlobalModifiers();
 
-                if (Keyboard.Modifiers == ModifierKeys.None &&
+                if (modifiers == ModifierKeys.None &&
                     ((!_captureHotkeyRegistered && vk == VK_F1) || (!_pinHotkeyRegistered && vk == VK_F3)))
                 {
                     bool pin = vk == VK_F3;
@@ -310,7 +311,7 @@ namespace Panseo.Views
                 // 글자 넣기 상자에서 타이핑 중일 때는 텍스트 입력을 위해 단축키 가로채기 통과
                 if (!AppSettings.Instance.IsTextEditing)
                 {
-                    int step = PointerSizeStep(vk, Keyboard.Modifiers);
+                    int step = PointerSizeStep(vk, modifiers);
                     if (AppSettings.Instance.PointerShape != PointerShape.None && step != 0)
                     {
                         Dispatcher.BeginInvoke((Action)(() => SliderPointerSize.Value =
@@ -318,10 +319,12 @@ namespace Panseo.Views
                         return new IntPtr(1);
                     }
                     bool isDrawingActive = AppSettings.Instance.CurrentTool != DrawingTool.None;
+                    // 실행 취소/다시 실행/전체 지우기는 메뉴가 접혀 있어도 항상 동작한다.
                     // 단일 키 도구 단축키는 판서 모드에서만 사용한다.
-                    if (isDrawingActive || (_isMenuOpen && Keyboard.Modifiers == ModifierKeys.Control))
+                    if (IsCanvasEditingShortcut(vk, modifiers) ||
+                        isDrawingActive || (_isMenuOpen && modifiers == ModifierKeys.Control))
                     {
-                        if (HandleDrawingShortcut(vk, Keyboard.Modifiers))
+                        if (HandleDrawingShortcut(vk, modifiers))
                         {
                             return new IntPtr(1); // 키 이벤트 소비
                         }
@@ -354,6 +357,23 @@ namespace Panseo.Views
             if (key == 0xBB || key == 0x6B) return 5;
             if (key == 0xBD || key == 0x6D) return -5;
             return 0;
+        }
+
+        private static ModifierKeys GetGlobalModifiers()
+        {
+            ModifierKeys modifiers = ModifierKeys.None;
+            if ((Win32.GetAsyncKeyState(0x11) & 0x8000) != 0) modifiers |= ModifierKeys.Control;
+            if ((Win32.GetAsyncKeyState(0x10) & 0x8000) != 0) modifiers |= ModifierKeys.Shift;
+            if ((Win32.GetAsyncKeyState(0x12) & 0x8000) != 0) modifiers |= ModifierKeys.Alt;
+            if ((Win32.GetAsyncKeyState(0x5B) & 0x8000) != 0 ||
+                (Win32.GetAsyncKeyState(0x5C) & 0x8000) != 0) modifiers |= ModifierKeys.Windows;
+            return modifiers;
+        }
+
+        internal static bool IsCanvasEditingShortcut(int key, ModifierKeys modifiers)
+        {
+            return modifiers == ModifierKeys.Control &&
+                (key == 0x5A || key == 0x59 || key == 0x2E); // Ctrl+Z, Ctrl+Y, Ctrl+Delete
         }
 
         private bool HandleDrawingShortcut(int vk, ModifierKeys modifiers)
