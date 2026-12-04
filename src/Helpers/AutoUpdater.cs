@@ -17,7 +17,8 @@ namespace Panseo.Helpers
         internal const string Repository = "jjiseok26/panseo";
         private readonly string _target;
         private readonly string _folder;
-        private bool _checking;
+        private readonly object _checkGate = new object();
+        private Task<string> _checkTask;
         private static readonly Version CurrentVersion = typeof(AutoUpdater).Assembly.GetName().Version;
 
         public AutoUpdater(string executablePath)
@@ -29,12 +30,17 @@ namespace Panseo.Helpers
             _folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Panseo", "Updates", key);
         }
 
-        public async Task<string> CheckAsync()
+        public Task<string> CheckAsync()
         {
-            if (_checking) return null;
-            _checking = true;
-            try
+            lock (_checkGate)
             {
+                if (_checkTask == null || _checkTask.IsCompleted) _checkTask = CheckCoreAsync();
+                return _checkTask;
+            }
+        }
+
+        private async Task<string> CheckCoreAsync()
+        {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 using (var client = new UpdateClient())
                 {
@@ -48,7 +54,13 @@ namespace Panseo.Helpers
                     string partial = Path.Combine(_folder, "Panseo.download");
                     if (!VerifyFile(staged, release))
                     {
-                        await client.DownloadFileTaskAsync(release.assets[0].browser_download_url, partial);
+                        if (File.Exists(partial)) File.Delete(partial);
+                        try { await client.DownloadFileTaskAsync(release.assets[0].browser_download_url, partial); }
+                        catch
+                        {
+                            if (File.Exists(partial)) File.Delete(partial);
+                            throw;
+                        }
                         if (!VerifyFile(partial, release)) throw new InvalidDataException("업데이트 파일의 버전 또는 SHA-256 검증에 실패했습니다.");
                         File.Copy(partial, staged, true);
                         File.Delete(partial);
@@ -56,8 +68,6 @@ namespace Panseo.Helpers
                     File.WriteAllText(Path.Combine(_folder, "release.json"), json, Encoding.UTF8);
                     return "새 버전 " + release.tag_name + " 다운로드 완료. 프로그램을 종료하면 교체되며 다음 실행부터 적용됩니다.";
                 }
-            }
-            finally { _checking = false; }
         }
 
         internal static ReleaseInfo ParseRelease(string json, Version installed)
