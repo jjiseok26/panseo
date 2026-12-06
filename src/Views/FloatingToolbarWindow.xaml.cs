@@ -183,8 +183,18 @@ namespace Panseo.Views
         {
             if (msg == Win32.WM_HOTKEY)
             {
-                if (_isCapturing) { handled = true; return IntPtr.Zero; }
                 int id = wParam.ToInt32();
+                if (_isCapturing)
+                {
+                    if (id == HOTKEY_ID_PIN)
+                    {
+                        foreach (Window window in Application.Current.Windows)
+                            if (window is RegionCaptureWindow && window.IsActive)
+                            { ((RegionCaptureWindow)window).PinSelection(); break; }
+                    }
+                    handled = true;
+                    return IntPtr.Zero;
+                }
                 if (id == HOTKEY_ID_ZOOM || id == HOTKEY_ID_ZOOM_NUMPAD) { ToggleScreenZoom(); handled = true; return IntPtr.Zero; }
                 if (id == HOTKEY_ID_DRAWING || id == HOTKEY_ID_DRAWING_NUMPAD)
                 {
@@ -1336,7 +1346,10 @@ namespace Panseo.Views
                     _lastCapture = selector.Selection;
                     _lastCaptureBounds = selector.SelectionBounds;
                     if (selector.Action == RegionCaptureAction.Pin)
+                    {
+                        CaptureFiles.Copy(selector.Selection);
                         new PinnedCaptureWindow(selector.Selection, selector.SelectionBounds).Show();
+                    }
                     else if (selector.Action == RegionCaptureAction.Save)
                         CaptureFiles.Save(this, selector.Selection);
                     else
