@@ -11,6 +11,7 @@
         Focusable="True"
         IsHitTestVisible="False">
     <Grid x:Name="RootGrid" ClipToBounds="True">
+        <Image x:Name="FrozenBackground" Stretch="Fill" Visibility="Collapsed" IsHitTestVisible="False" />
         <!-- 1. 칠판/화이트보드 배경 레이어 -->
         <Border x:Name="BlackboardLayer" Background="#DD1A2421" Visibility="Collapsed" IsHitTestVisible="False" />
 

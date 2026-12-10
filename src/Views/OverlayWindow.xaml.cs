@@ -146,8 +146,15 @@ namespace Panseo.Views
         private bool NeedsFullScreen()
         {
             var settings = AppSettings.Instance;
-            return settings.CurrentTool != DrawingTool.None || settings.IsBlackboardActive ||
+            return FrozenBackground.Source != null || settings.CurrentTool != DrawingTool.None || settings.IsBlackboardActive ||
                 settings.PointerShape == PointerShape.Spotlight || DrawingCanvas.Children.Count > 0;
+        }
+
+        internal void SetFrozenBackground(BitmapSource image)
+        {
+            FrozenBackground.Source = image;
+            FrozenBackground.Visibility = image == null ? Visibility.Collapsed : Visibility.Visible;
+            RefreshOverlayVisibility();
         }
 
         private void ApplyCompactBounds(Win32.POINT cursor)

@@ -79,6 +79,20 @@ namespace Panseo.Helpers
             Panseo.Models.AppSettings.Instance.ResetNumbering();
         }
 
+        public void FreezeDesktop()
+        {
+            var snapshots = new List<BitmapSource>();
+            foreach (var overlay in _overlayWindows)
+                snapshots.Add(ScreenCapture.Take(overlay.TargetScreen.Bounds));
+            for (int i = 0; i < _overlayWindows.Count; i++)
+                _overlayWindows[i].SetFrozenBackground(snapshots[i]);
+        }
+
+        public void UnfreezeDesktop()
+        {
+            foreach (var overlay in _overlayWindows) overlay.SetFrozenBackground(null);
+        }
+
         public BitmapSource RenderDrawing(Screen screen)
         {
             foreach (var overlay in _overlayWindows)

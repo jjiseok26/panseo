@@ -195,10 +195,37 @@ $drawingImage.CopyPixels($drawingPixels,160,0)
 if ($drawingPixels[3] -ne 0 -or $drawingPixels[(7*40+7)*4+2] -lt 200 -or $drawingPixels[(7*40+7)*4+3] -lt 200) { throw 'Transparent drawing PNG render failed' }
 $pinned = [Panseo.Views.PinnedCaptureWindow]::new($result)
 if (-not $pinned.Topmost -or $pinned.Content.ContextMenu.Items.Count -ne 3 -or $pinned.Content.ContextMenu.Items[0].Header -ne '저장하기' -or $pinned.Content.ContextMenu.Items[1].Header -ne '복사하기' -or $pinned.Content.ContextMenu.Items[2].Header -ne '닫기') { throw 'Pinned menu failed' }
-$grip = $pinned.Content.Child.Children[1]
+$grips = @($pinned.Content.Child.Children | Where-Object { $_ -is [Windows.Controls.Primitives.Thumb] })
+if ($grips.Count -ne 8) { throw 'Pinned capture needs eight resize handles' }
+$grip = $grips[4]
 $oldWidth = $pinned.Width
 $resize = [Windows.Controls.Primitives.DragDeltaEventArgs]::new(40,10)
 $resize.RoutedEvent = [Windows.Controls.Primitives.Thumb]::DragDeltaEvent
 $grip.RaiseEvent($resize)
 if ($pinned.Width -le $oldWidth -or [Math]::Abs(($pinned.Width-2)/($pinned.Height-2)-1.6) -gt 0.01) { throw 'Pinned capture window resize failed' }
+$oldLeft = $pinned.Left; $oldTop = $pinned.Top; $oldWidth = $pinned.Width; $oldHeight = $pinned.Height
+$topLeftResize = [Windows.Controls.Primitives.DragDeltaEventArgs]::new(20,10)
+$topLeftResize.RoutedEvent = [Windows.Controls.Primitives.Thumb]::DragDeltaEvent
+$grips[0].RaiseEvent($topLeftResize)
+if ($pinned.Width -ge $oldWidth -or $pinned.Left -le $oldLeft -or $pinned.Top -le $oldTop -or
+    [Math]::Abs(($pinned.Width-2)/($pinned.Height-2)-1.6) -gt 0.01) { throw 'Pinned top-left resize failed' }
+$cropButton = @($iconControls | Where-Object { $_.ToolTip -eq '이미지 자르기' })
+if ($cropButton.Count -ne 1) { throw 'Capture editor crop button missing' }
+$cropButton[0].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+$cropApply = $editor.GetType().GetField('_cropApply',$flags).GetValue($editor)
+if (-not $editor.GetType().GetField('_cropMode',$flags).GetValue($editor) -or
+    $cropApply.Visibility -ne [Windows.Visibility]::Visible -or $cropApply.IsEnabled) { throw 'Crop selection mode did not open' }
+[void]$editor.GetType().GetMethod('CancelCrop',$flags).Invoke($editor,@())
+if ($editor.GetType().GetField('_cropMode',$flags).GetValue($editor) -or
+    $cropApply.Visibility -ne [Windows.Visibility]::Collapsed) { throw 'Crop selection mode did not cancel' }
+$editor.CaptureBounds = [Drawing.Rectangle]::new(100,200,320,200)
+[void]$editor.GetType().GetMethod('ApplyCrop',[Reflection.BindingFlags]'Instance,NonPublic').Invoke($editor,@([Windows.Rect]::new(20,30,120,80)))
+$croppedEdit = $editor.RenderCapture()
+if ($croppedEdit.PixelWidth -ne 120 -or $croppedEdit.PixelHeight -ne 80 -or
+    $editor.CaptureBounds.X -ne 120 -or $editor.CaptureBounds.Y -ne 230 -or
+    $canvas.Children.Count -ne 0) { throw 'Capture editor crop or pin position failed' }
+$editor.Undo()
+if ($editor.RenderCapture().PixelWidth -ne 320 -or $canvas.Children.Count -ne 5 -or $editor.CaptureBounds.X -ne 100) { throw 'Undo did not restore crop and annotations' }
+$editor.Redo()
+if ($editor.RenderCapture().PixelWidth -ne 120 -or $canvas.Children.Count -ne 0) { throw 'Redo did not reapply crop' }
 'PASS: scaled/clamped region crop, five annotation tools, undo/redo, original-pixel PNG export, floating context menu.'

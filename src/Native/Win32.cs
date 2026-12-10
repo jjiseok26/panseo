@@ -38,6 +38,7 @@ namespace Panseo.Native
 
         public const int WH_KEYBOARD_LL = 13;
         public const int WH_MOUSE_LL = 14;
+        public const uint GUI_INMENUMODE = 0x00000004;
 
         public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
         public const uint SWP_NOSIZE = 0x0001;
@@ -60,6 +61,26 @@ namespace Panseo.Native
         public struct RECT
         {
             public int Left, Top, Right, Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct GUITHREADINFO
+        {
+            public uint cbSize;
+            public uint flags;
+            public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret;
+            public RECT rcCaret;
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool GetGUIThreadInfo(uint idThread, ref GUITHREADINFO info);
+
+        public static bool IsContextMenuActive()
+        {
+            if ((GetAsyncKeyState(0x02) & 0x8000) != 0) return true;
+            var info = new GUITHREADINFO { cbSize = (uint)Marshal.SizeOf(typeof(GUITHREADINFO)) };
+            return GetGUIThreadInfo(0, ref info) && (info.flags & GUI_INMENUMODE) != 0;
         }
 
         [DllImport("user32.dll")]

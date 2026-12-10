@@ -3,6 +3,13 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 $root = Split-Path $PSScriptRoot -Parent
 $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $root 'bin\Release\Panseo.exe'))
 $updater = $assembly.GetType('Panseo.Helpers.AutoUpdater')
+$updaterInstance = $updater.GetConstructor([Type[]]@([string])).Invoke([object[]]@([string](Join-Path $root 'panseo_portable.exe')))
+$pending = [Threading.Tasks.TaskCompletionSource[string]]::new()
+$updater.GetField('_checkTask',[Reflection.BindingFlags]'Instance,NonPublic').SetValue($updaterInstance,$pending.Task)
+$firstCheck = $updater.GetMethod('CheckAsync').Invoke($updaterInstance,@())
+$secondCheck = $updater.GetMethod('CheckAsync').Invoke($updaterInstance,@())
+if (-not [object]::ReferenceEquals($firstCheck,$pending.Task) -or -not [object]::ReferenceEquals($secondCheck,$pending.Task)) { throw 'Manual update check did not join the running automatic check' }
+$pending.SetResult('done')
 $flags = [Reflection.BindingFlags]'Static,NonPublic'
 $parse = $updater.GetMethod('ParseRelease', $flags)
 $verify = $updater.GetMethod('VerifyFile', $flags)

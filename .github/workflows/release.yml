@@ -19,17 +19,15 @@ jobs:
       - name: Build and verify
         shell: pwsh
         run: |
-          # Workflow run 32 starts the 1.1 series at 1.1.0.
-          $patch = [int]$env:GITHUB_RUN_NUMBER - 32
-          ./scripts/Build-Release.ps1 -Version "1.1.$patch"
+          ./scripts/Build-Release.ps1
       - name: Publish verified release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $patch = [int]$env:GITHUB_RUN_NUMBER - 32
-          $tag = "v1.1.$patch"
+          $version = [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path 'dist/panseo_portable.exe')).Version
+          $tag = 'v' + $version.ToString(3)
           $notes = "Panseo $tag`n`n자동 빌드 및 검사 완료. 새 버전은 프로그램 실행 중 자동으로 내려받고, 종료 시 교체되어 다음 실행부터 적용됩니다.`n`n실행용 파일: panseo_portable.exe. Panseo.exe는 이전 버전 자동 업데이트 전용이며 내용은 동일합니다.`n`n![그림으로 보는 기능 안내](https://github.com/${env:GITHUB_REPOSITORY}/releases/download/$tag/update-guide.png)"
           [IO.File]::WriteAllText('dist/release-notes.md', $notes, [Text.UTF8Encoding]::new($true))
           [void](New-Item -ItemType Directory -Path dist/compat -Force)

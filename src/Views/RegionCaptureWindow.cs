@@ -17,6 +17,7 @@ namespace Panseo.Views
     public sealed class RegionCaptureWindow : Window
     {
         private readonly Grid _surface;
+        private readonly BitmapSource _snapshot;
         private readonly System.Drawing.Rectangle _bounds;
         private readonly Path _shade;
         private readonly Rectangle _outline;
@@ -49,6 +50,7 @@ namespace Panseo.Views
         public RegionCaptureWindow(BitmapSource snapshot, System.Drawing.Rectangle bounds,
             System.Drawing.Rectangle suggested, System.Drawing.Point cursor)
         {
+            _snapshot = snapshot;
             _bounds = bounds;
             _lastTarget = suggested;
             _hoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) };
@@ -98,7 +100,7 @@ namespace Panseo.Views
             _surface.Children.Add(_dimensions);
             _instruction = new TextBlock
             {
-                Text = "포인터 이동: 자동 선택 · Tab: 요소/창 전환 · 드래그: 직접 선택 · Enter: 확정 · Esc: 취소",
+                Text = "포인터 이동: 자동 선택 · Tab: 요소/창 전환 · 드래그: 직접 선택 · F3: 화면 고정 · Enter: 확정 · Esc: 취소",
                 Foreground = Brushes.White, Background = new SolidColorBrush(Color.FromArgb(220, 24, 24, 38)),
                 Padding = new Thickness(10, 6, 10, 6), FontSize = 12,
                 TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Left,
@@ -111,7 +113,7 @@ namespace Panseo.Views
                 Visibility = Visibility.Collapsed };
             _actions.Children.Add(ActionButton("✎", "편집", RegionCaptureAction.Edit, snapshot));
             _actions.Children.Add(ActionButton("⧉", "클립보드에 복사 (Ctrl+C)", RegionCaptureAction.Copy, snapshot));
-            _actions.Children.Add(ActionButton("⚑", "화면에 고정 (Ctrl+T)", RegionCaptureAction.Pin, snapshot));
+            _actions.Children.Add(ActionButton("⚑", "화면에 고정 (F3)", RegionCaptureAction.Pin, snapshot));
             _actions.Children.Add(ActionButton("▣", "파일로 저장", RegionCaptureAction.Save, snapshot));
             _confirm = ActionButton("✓", "캡처 확정 (Enter)", RegionCaptureAction.Edit, snapshot, true);
             _actions.Children.Add(_confirm);
@@ -167,6 +169,8 @@ namespace Panseo.Views
             {
                 if (e.Key == Key.Escape) Close();
                 else if (e.Key == Key.Enter) { Confirm(snapshot, DefaultAction); e.Handled = true; }
+                else if (e.Key == Key.F3 && Keyboard.Modifiers == ModifierKeys.None)
+                { PinSelection(); e.Handled = true; }
                 else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
                 { Confirm(snapshot, RegionCaptureAction.Copy); e.Handled = true; }
                 else if (e.Key == Key.T && Keyboard.Modifiers == ModifierKeys.Control)
@@ -248,6 +252,11 @@ namespace Panseo.Views
             SelectionBounds = MapToDesktop(_selection, _bounds, _surface.RenderSize);
             Action = action;
             DialogResult = true;
+        }
+
+        public void PinSelection()
+        {
+            Confirm(_snapshot, RegionCaptureAction.Pin);
         }
 
         private Cursor CursorAt(Point point)
