@@ -53,6 +53,10 @@
                                 <Setter Property="Foreground" Value="#202124" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="border" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                <Setter TargetName="border" Property="BorderThickness" Value="2" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -90,6 +94,10 @@
                                 <Setter Property="Foreground" Value="#202124" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="border" Property="BorderBrush" Value="{StaticResource AccentHoverBrush}" />
+                                <Setter TargetName="border" Property="BorderThickness" Value="2" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -358,7 +366,11 @@
 
                 <!-- 하단 푸터: 단축키 안내 -->
                 <Border Grid.Row="2" Background="#12FFFFFF" CornerRadius="6" Padding="6,7" Margin="0,6,0,0">
-                    <TextBlock Text="Ctrl+F1: 메뉴 | Ctrl+2: 판서 | Ctrl+F3: 포인터&#x0a;Ctrl+F4: 칠판 | Esc: 취소" Foreground="#88A0B8" FontSize="9.5" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <StackPanel>
+                        <TextBlock x:Name="TxtModeStatus" Text="마우스 모드 · 평소처럼 클릭하세요" Foreground="{StaticResource AccentBrush}" FontSize="12" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                        <TextBlock x:Name="TxtModeHint" Text="Ctrl+2로 판서를 시작할 수 있어요" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" Margin="0,3,0,5" TextAlignment="Center" TextWrapping="Wrap"/>
+                        <TextBlock Text="Ctrl+F1: 메뉴 · Ctrl+2: 판서 전환&#x0a;Esc: 판서 종료 · Ctrl+F3: 포인터 전환" Foreground="{StaticResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </StackPanel>
                 </Border>
             </Grid>
             </Viewbox>

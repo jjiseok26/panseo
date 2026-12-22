@@ -593,18 +593,47 @@ namespace Panseo.Views
             }
             TxtCircleToolIcon.Text = icon;
 
+            // Share the same tool state between the compact button and the open menu.
+            string toolName = ToolDisplayName(tool);
+            TxtModeStatus.Text = tool == DrawingTool.None
+                ? "마우스 모드 · 평소처럼 클릭하세요"
+                : "판서 모드 · " + toolName;
+            TxtModeHint.Text = tool == DrawingTool.None
+                ? "Ctrl+2로 판서를 시작할 수 있어요"
+                : tool == DrawingTool.Text ? "화면을 클릭해 글자 입력 · Esc로 마우스 복귀"
+                : tool == DrawingTool.Number ? "화면을 클릭해 번호 표시 · Esc로 마우스 복귀"
+                : tool == DrawingTool.Eraser ? "지울 판서를 클릭하세요 · Esc로 마우스 복귀"
+                : "화면을 드래그해 그리세요 · Esc로 마우스 복귀";
+
             if (tool != DrawingTool.None)
             {
                 var color = AppSettings.Instance.DrawingColor;
                 FloatingCircle.BorderBrush = new SolidColorBrush(color);
                 FloatingCircle.BorderThickness = new Thickness(3);
-                FloatingCircle.ToolTip = string.Format("판서 동작 중 ({0}) | 클릭: 메뉴 열기 (Ctrl+F1)", tool);
+                FloatingCircle.ToolTip = string.Format("판서 중: {0} · Esc: 마우스로 복귀 | 클릭: 메뉴 (Ctrl+F1)", toolName);
             }
             else
             {
                 FloatingCircle.BorderBrush = new SolidColorBrush(Color.FromArgb(0x90, 0xFF, 0xFF, 0xFF));
                 FloatingCircle.BorderThickness = new Thickness(2);
                 FloatingCircle.ToolTip = "클릭: 판서 메뉴 열기 (단축키: Ctrl+F1) | 드래그: 원하는 곳으로 이동";
+            }
+        }
+
+        private static string ToolDisplayName(DrawingTool tool)
+        {
+            switch (tool)
+            {
+                case DrawingTool.Pen: return "일반 펜";
+                case DrawingTool.Highlighter: return "형광펜";
+                case DrawingTool.Arrow: return "화살표";
+                case DrawingTool.Rectangle: return "사각형";
+                case DrawingTool.Ellipse: return "원/타원";
+                case DrawingTool.Line: return "직선";
+                case DrawingTool.Text: return "글자 넣기";
+                case DrawingTool.Eraser: return "지우개";
+                case DrawingTool.Number: return "번호 넣기";
+                default: return "마우스";
             }
         }
 

@@ -6,6 +6,21 @@ $window = New-Object Panseo.Views.FloatingToolbarWindow -ArgumentList (, $null)
 if (-not $window.ShowInTaskbar) { throw 'Main toolbar is missing from the Windows taskbar' }
 $window.OpenMenu()
 $window.UpdateLayout()
+$window.SelectTool([Panseo.Models.DrawingTool]::Pen)
+$refreshMode = $window.GetType().GetMethod('UpdateCircleVisual', [Reflection.BindingFlags]'Instance,NonPublic')
+[void]$refreshMode.Invoke($window, @())
+if ($window.FindName('TxtModeStatus').Text -ne '판서 모드 · 일반 펜' -or
+    $window.FindName('FloatingCircle').ToolTip -notmatch '일반 펜' -or
+    $window.FindName('TxtModeHint').Text -notmatch 'Esc') { throw 'Drawing mode guidance is missing' }
+foreach ($tool in [Enum]::GetValues([Panseo.Models.DrawingTool])) {
+    $window.SelectTool($tool)
+    [void]$refreshMode.Invoke($window, @())
+    if ([string]::IsNullOrWhiteSpace($window.FindName('TxtModeStatus').Text)) { throw "Missing mode label: $tool" }
+}
+$window.SelectTool([Panseo.Models.DrawingTool]::None)
+[void]$refreshMode.Invoke($window, @())
+if ($window.FindName('TxtModeStatus').Text -notmatch '마우스 모드' -or
+    $window.FindName('TxtModeHint').Text -notmatch 'Ctrl\+2') { throw 'Mouse mode guidance is missing' }
 $layout = $window.FindName('MenuLayout')
 if ($layout.DesiredSize.Width -gt 350 -or $layout.DesiredSize.Height -lt 600) { throw 'Menu measurement failed.' }
 $card = $window.FindName('MenuCard')
