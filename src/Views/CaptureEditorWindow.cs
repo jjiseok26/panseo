@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -55,6 +56,7 @@ namespace Panseo.Views
         private Button _cropCancel;
         private Rectangle _cropOutline;
         private bool _cropMode;
+        private string _selectionTool = "자르기";
         private bool _cropDragging;
         private Point _cropStart;
         private Rect _cropRect;
@@ -81,6 +83,7 @@ namespace Panseo.Views
             var drawingTools = AddGroup(tools, "그리기");
             AddTool(drawingTools, "✥", "이동 (M)", DrawingTool.None);
             AddTool(drawingTools, "✎", "펜 (P)", DrawingTool.Pen);
+            AddTool(drawingTools, "✧", "잔상펜", DrawingTool.FadingPen);
             AddTool(drawingTools, "▰", "형광펜 (H)", DrawingTool.Highlighter);
             AddTool(drawingTools, "╱", "직선 (L)", DrawingTool.Line);
             AddTool(drawingTools, CreateEraserIcon(), "지우개 (E)", DrawingTool.Eraser);
@@ -133,6 +136,9 @@ namespace Panseo.Views
             if (!screenZoom)
             {
                 AddButton(fileTools, "✂", "이미지 자르기", ToggleCropMode);
+                AddButton(fileTools, "▦", "모자이크", () => BeginSelection("모자이크"));
+                AddButton(fileTools, "■", "개인정보 가리기 · 검정", () => BeginSelection("가리기"));
+                AddButton(fileTools, "가", "문자 추출 (OCR)", () => CaptureExtras.ReadText(RenderCapture()));
                 _cropApply = AddButton(fileTools, "✓", "자르기 적용 (Enter)", ApplyCropSelection);
                 _cropCancel = AddButton(fileTools, "×", "자르기 취소 (Esc)", CancelCrop);
                 _cropApply.Visibility = _cropCancel.Visibility = Visibility.Collapsed;
@@ -364,9 +370,17 @@ namespace Panseo.Views
                 Math.Max(0, Math.Min(_canvas.Height, point.Y)));
         }
 
-        private void ToggleCropMode()
+        internal void ToggleCropMode()
         {
-            if (_cropMode) { CancelCrop(); return; }
+            BeginSelection("자르기");
+        }
+
+        private void BeginSelection(string mode)
+        {
+            if (_cropMode) { CancelCrop(); if (_selectionTool == mode) return; }
+            _selectionTool = mode;
+            _cropApply.ToolTip = mode + " 적용 (Enter)";
+            _cropCancel.ToolTip = mode + " 취소 (Esc)";
             CommitText(true);
             FinishDrawing();
             _cropMode = true;
@@ -374,7 +388,7 @@ namespace Panseo.Views
             _cropApply.Visibility = _cropCancel.Visibility = Visibility.Visible;
             _cropApply.IsEnabled = false;
             _canvas.Cursor = Cursors.Cross;
-            _status.Text = "이미지에서 자를 영역을 드래그하세요. Enter: 적용 · Esc: 취소";
+            _status.Text = mode + " 영역을 드래그하세요. Enter 적용 · Esc 취소";
         }
 
         private void FinishCropSelection()
@@ -384,7 +398,7 @@ namespace Panseo.Views
             if (_canvas.IsMouseCaptured) _canvas.ReleaseMouseCapture();
             _cropApply.IsEnabled = _cropRect.Width >= 3 && _cropRect.Height >= 3;
             if (_cropApply.IsEnabled)
-                _status.Text = "선택한 " + (int)_cropRect.Width + " × " + (int)_cropRect.Height + " 영역을 Enter 또는 ✓로 자르세요.";
+                _status.Text = "선택한 " + (int)_cropRect.Width + " × " + (int)_cropRect.Height + " 영역에 " + _selectionTool + " 적용 · Enter 또는 ✓";
         }
 
         private void CancelCrop()
@@ -397,7 +411,7 @@ namespace Panseo.Views
             _cropRect = Rect.Empty;
             _cropApply.Visibility = _cropCancel.Visibility = Visibility.Collapsed;
             _canvas.Cursor = _tool == DrawingTool.None ? Cursors.SizeAll : _tool == DrawingTool.Text ? Cursors.IBeam : Cursors.Cross;
-            _status.Text = "자르기를 취소했습니다.";
+            _status.Text = _selectionTool + " 취소";
         }
 
         private void ApplyCropSelection()
@@ -405,7 +419,44 @@ namespace Panseo.Views
             if (_cropRect.Width < 3 || _cropRect.Height < 3) return;
             var selection = _cropRect;
             CancelCrop();
-            ApplyCrop(selection);
+            if (_selectionTool == "자르기") ApplyCrop(selection);
+            else ApplyMask(selection,_selectionTool == "모자이크");
+        }
+
+        internal void ApplyMask(Rect selection, bool mosaic)
+        {
+            selection.Intersect(new Rect(0,0,_canvas.Width,_canvas.Height));
+            if (selection.IsEmpty) return;
+            var source = RenderCapture();
+            var state = CaptureStateNow();
+            int x = (int)selection.Left, y = (int)selection.Top;
+            int w = (int)Math.Ceiling(selection.Right)-x, h = (int)Math.Ceiling(selection.Bottom)-y;
+            var rect = new Int32Rect(x,y,w,h);
+            int[] pixels = new int[w*h];
+            if (mosaic) source.CopyPixels(rect,pixels,w*4,0);
+            for (int row=0;row<h;row+=14)
+                for (int col=0;col<w;col+=14)
+                {
+                    int bottom = Math.Min(row+14,h), right = Math.Min(col+14,w);
+                    int red=0,green=0,blue=0,count=(bottom-row)*(right-col);
+                    for (int j=row;j<bottom;j++)
+                        for (int i=col;i<right;i++)
+                        {
+                            int c = pixels[j*w+i];
+                            red += (c>>16)&255; green += (c>>8)&255; blue += c&255;
+                        }
+                    int color = unchecked((int)0xff000000) | (red/count<<16) | (green/count<<8) | blue/count;
+                    for (int j=row;j<bottom;j++)
+                        for (int i=col;i<right;i++) pixels[j*w+i] = color;
+                }
+            var masked = new WriteableBitmap(source);
+            masked.WritePixels(rect,pixels,w*4,0);
+            masked.Freeze();
+            _canvas.Children.Clear();
+            _canvas.Background = new ImageBrush(masked) { Stretch = Stretch.Fill };
+            _undo.Push(new DrawingChange { Before = state, After = CaptureStateNow() });
+            _redo.Clear();
+            _status.Text = "가림 처리 완료 · Ctrl+Z 되돌리기 · Ctrl+C로 처리한 이미지 복사";
         }
 
         internal void ApplyCrop(Rect selection)
@@ -495,7 +546,7 @@ namespace Panseo.Views
             double thickness = AppSettings.Instance.StrokeThickness;
             if (tool == DrawingTool.Highlighter) { brush.Opacity = 0.38; thickness *= 3.5; }
             if (tool == DrawingTool.Line) return new Line { X1 = start.X, Y1 = start.Y, X2 = end.X, Y2 = end.Y, Stroke = brush, StrokeThickness = thickness, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false };
-            if (tool == DrawingTool.Pen || tool == DrawingTool.Highlighter)
+            if (tool == DrawingTool.FadingPen || tool == DrawingTool.Pen || tool == DrawingTool.Highlighter)
                 return new Polyline { Stroke = brush, StrokeThickness = thickness, StrokeStartLineCap = PenLineCap.Round,
                     StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false,
                     Points = new PointCollection { start, end } };
@@ -521,7 +572,15 @@ namespace Panseo.Views
         {
             if (_drawing && _preview != null)
             {
-                _undo.Push(new DrawingChange { Element = _preview, Index = _canvas.Children.IndexOf(_preview), Added = true });
+                if (_tool == DrawingTool.FadingPen)
+                {
+                    var stroke = _preview;
+                    var fade = new System.Windows.Media.Animation.DoubleAnimation(1,0,TimeSpan.FromMilliseconds(450))
+                        { BeginTime = TimeSpan.FromSeconds(FloatingToolbarWindow.FadeSeconds - 0.45) };
+                    fade.Completed += (s,e) => _canvas.Children.Remove(stroke);
+                    stroke.BeginAnimation(OpacityProperty,fade);
+                }
+                else _undo.Push(new DrawingChange { Element = _preview, Index = _canvas.Children.IndexOf(_preview), Added = true });
                 _redo.Clear();
             }
             _drawing = false;
@@ -670,6 +729,7 @@ namespace Panseo.Views
 
         internal bool HandleDrawingKey(Key key)
         {
+            if (key >= Key.A && key <= Key.Z && KeyInterop.VirtualKeyFromKey(key) == FloatingToolbarWindow.FadeKey) { SelectTool(DrawingTool.FadingPen); return true; }
             switch (key)
             {
                 case Key.P: SelectTool(DrawingTool.Pen); break;
@@ -750,7 +810,6 @@ namespace Panseo.Views
         public void PinCapture()
         {
             var image = RenderCapture();
-            CaptureFiles.Copy(image);
             new PinnedCaptureWindow(image, CaptureBounds).Show();
             _status.Text = "화면에 고정했습니다. 고정 화면 우클릭 → 저장하기 / 복사하기 / 닫기";
         }
@@ -814,6 +873,8 @@ namespace Panseo.Views
             _image = image;
             Title = "Panseo 고정 캡처";
             WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = Brushes.White;
             ResizeMode = ResizeMode.NoResize;
             Topmost = true;
             ShowInTaskbar = false;
@@ -822,11 +883,12 @@ namespace Panseo.Views
                 (SystemParameters.WorkArea.Height - 40) / image.PixelHeight));
             Width = image.PixelWidth * scale + 2;
             Height = image.PixelHeight * scale + 2;
-            MinWidth = 120;
-            MinHeight = 80;
-            var view = new ZoomImageView(image, false);
-            var content = new Grid();
-            content.Children.Add(view);
+            MinWidth = Math.Min(120,Width);
+            MinHeight = Math.Min(80,Height);
+            var imageBrush = new ImageBrush(image) { Stretch = Stretch.Fill };
+            if (imageBrush.CanFreeze) imageBrush.Freeze();
+            var content = new Grid { Background = imageBrush };
+            var interop = new WindowInteropHelper(this);
             var handles = new Thumb[8];
             for (int i = 0; i < handles.Length; i++)
             {
@@ -849,26 +911,40 @@ namespace Panseo.Views
                 gripBorder.SetValue(Border.BorderBrushProperty, Brushes.DeepSkyBlue);
                 gripBorder.SetValue(Border.BorderThicknessProperty, new Thickness(2));
                 grip.Template = new ControlTemplate(typeof(Thumb)) { VisualTree = gripBorder };
+                Point resizeStart = new Point();
+                Rect resizeBounds = Rect.Empty;
+                double pixelScale = 1;
+                grip.DragStarted += (s, e) =>
+                {
+                    Win32.POINT cursor;
+                    Win32.RECT bounds;
+                    resizeBounds = Rect.Empty;
+                    var source = PresentationSource.FromVisual(this);
+                    if (source == null || !Win32.GetCursorPos(out cursor) ||
+                        !Win32.GetWindowRect(interop.Handle, out bounds)) return;
+                    pixelScale = source.CompositionTarget.TransformToDevice.M11;
+                    resizeStart = new Point(cursor.X, cursor.Y);
+                    resizeBounds = new Rect(bounds.Left, bounds.Top, bounds.Right - bounds.Left, bounds.Bottom - bounds.Top);
+                };
                 grip.DragDelta += (s, e) =>
                 {
-                    double ratio = (double)image.PixelWidth / image.PixelHeight;
-                    double horizontal = (right ? 1 : left ? -1 : 0) * e.HorizontalChange;
-                    double vertical = (bottom ? 1 : top ? -1 : 0) * e.VerticalChange * ratio;
-                    double delta = !left && !right ? vertical : !top && !bottom ? horizontal :
-                        Math.Abs(horizontal) >= Math.Abs(vertical) ? horizontal : vertical;
-                    double oldWidth = Width, oldHeight = Height;
-                    double minWidth = Math.Max(MinWidth, (MinHeight - 2) * ratio + 2);
-                    Width = Math.Max(minWidth, Math.Min(image.PixelWidth * 4 + 2, Width + delta));
-                    Height = (Width - 2) / ratio + 2;
-                    Left += left ? oldWidth - Width : !right ? (oldWidth - Width) / 2 : 0;
-                    Top += top ? oldHeight - Height : !bottom ? (oldHeight - Height) / 2 : 0;
+                    Win32.POINT cursor;
+                    if (resizeBounds.IsEmpty || !Win32.GetCursorPos(out cursor)) return;
+                    var displacement = new Point(cursor.X, cursor.Y) - resizeStart;
+                    var next = GetResizeBounds(resizeBounds, displacement, left ? -1 : right ? 1 : 0,
+                        top ? -1 : bottom ? 1 : 0, pixelScale * 2,
+                        (double)image.PixelWidth / image.PixelHeight, pixelScale * MinWidth, pixelScale * MinHeight,
+                        pixelScale * (image.PixelWidth * 4 + 2));
+                    Win32.SetWindowPos(interop.Handle, IntPtr.Zero, (int)Math.Round(next.X), (int)Math.Round(next.Y),
+                        (int)Math.Round(next.Width), (int)Math.Round(next.Height), Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
                 };
+                grip.DragCompleted += (s, e) => resizeBounds = Rect.Empty;
                 handles[i] = grip;
                 content.Children.Add(grip);
             }
             var border = new Border { BorderBrush = Brushes.DeepSkyBlue, BorderThickness = new Thickness(1),
                 Child = content, Cursor = Cursors.SizeAll,
-                ToolTip = "휠: 고정 이미지 크기 · Ctrl+휠: 투명도 · 8개 조절점: 크기 조절 · Ctrl+드래그: 이미지 이동 · 우클릭: 저장/복사/닫기" };
+                ToolTip = "드래그: 고정 창 이동 · 휠: 크기 · Ctrl+휠: 투명도 · 우클릭: 메뉴" };
             var menu = new ContextMenu();
             var save = new MenuItem { Header = "저장하기" };
             save.Click += (s, e) => CaptureFiles.Save(this, _image);
@@ -878,7 +954,56 @@ namespace Panseo.Views
             close.Click += (s, e) => Close();
             menu.Items.Add(save);
             menu.Items.Add(copy);
+            Action<string,Action> item = (title,action) => {
+                var button = new MenuItem { Header = title };
+                button.Click += (s,e) => action();
+                menu.Items.Add(button);
+            };
+            item("이미지 편집", () => new CaptureEditorWindow(_image).Show());
+            item("이미지 자르기", () => {
+                var editor = new CaptureEditorWindow(_image);
+                editor.Show();
+                editor.ToggleCropMode();
+            });
+            item("문자 추출", () => CaptureExtras.ReadText(_image));
+            Action restoreSize = () => { Width = image.PixelWidth + 2; Height = image.PixelHeight + 2; };
+            item("원본 크기 복원", restoreSize);
+            item("오른쪽으로 90° 회전", () => {
+                var rotated = new TransformedBitmap(_image,new RotateTransform(90));
+                new PinnedCaptureWindow(rotated) { WindowStartupLocation = WindowStartupLocation.Manual, Left = Left, Top = Top, Opacity = Opacity }.Show();
+                Close();
+            });
+            var opacity = new MenuItem { Header = "투명도" };
+            foreach (int percent in new[] { 100,80,60,40,20 })
+            {
+                var option = new MenuItem { Header = "불투명도 " + percent + "%" };
+                option.Click += (s,e) => Opacity = percent / 100.0;
+                opacity.Items.Add(option);
+            }
+            menu.Items.Add(opacity);
+            var locked = new MenuItem { Header = "위치 잠금", IsCheckable = true };
+            menu.Items.Add(locked);
+            var grips = new MenuItem { Header = "조절점 표시", IsCheckable = true, IsChecked = true };
+            grips.Click += (s,e) => { foreach (var grip in handles) grip.Visibility = grips.IsChecked ? Visibility.Visible : Visibility.Hidden; };
+            menu.Items.Add(grips);
+            item("마우스 통과 · Ctrl로 해제", () => {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                int style = Win32.GetWindowLong(hwnd,Win32.GWL_EXSTYLE);
+                Win32.SetClickThrough(hwnd,true);
+                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+                timer.Tick += (s,e) => {
+                    if (IsVisible && Win32.GetAsyncKeyState(0x11) >= 0) return;
+                    timer.Stop();
+                    if (IsVisible) Win32.SetWindowLong(hwnd,Win32.GWL_EXSTYLE,style);
+                };
+                timer.Start();
+            });
             menu.Items.Add(close);
+            item("모든 고정 화면 닫기", () => {
+                var all = new List<PinnedCaptureWindow>();
+                foreach (Window w in Application.Current.Windows) if (w is PinnedCaptureWindow) all.Add((PinnedCaptureWindow)w);
+                foreach (var w in all) w.Close();
+            });
             border.ContextMenu = menu;
             border.PreviewMouseWheel += (s, e) =>
             {
@@ -895,15 +1020,54 @@ namespace Panseo.Views
                     Top += anchor.Y * (1 - height / oldHeight);
                     Width = width;
                     Height = height;
-                    view.Reset();
                 }
                 e.Handled = true;
             };
+            Win32.POINT dragStart = new Win32.POINT();
+            Win32.RECT dragBounds = new Win32.RECT();
+            bool moving = false;
+            int lastX = 0, lastY = 0;
             border.MouseLeftButtonDown += (s, e) =>
             {
+                if (locked.IsChecked) return;
                 foreach (var handle in handles) if (handle.IsMouseOver) return;
-                Win32.TryDragMove(this);
+                if (!Win32.GetCursorPos(out dragStart) ||
+                    !Win32.GetWindowRect(interop.Handle, out dragBounds)) return;
+                if (!border.CaptureMouse()) return;
+                moving = true;
+                lastX = dragBounds.Left;
+                lastY = dragBounds.Top;
+                e.Handled = true;
             };
+            border.MouseMove += (s, e) =>
+            {
+                if (!moving) return;
+                if (e.LeftButton != MouseButtonState.Pressed)
+                {
+                    border.ReleaseMouseCapture();
+                    return;
+                }
+                Win32.POINT cursor;
+                if (!Win32.GetCursorPos(out cursor)) return;
+                int x = dragBounds.Left + cursor.X - dragStart.X;
+                int y = dragBounds.Top + cursor.Y - dragStart.Y;
+                if (x == lastX && y == lastY) return;
+
+                // Move the existing window surface without entering the system move loop.
+                if (Win32.SetWindowPos(interop.Handle, IntPtr.Zero, x, y, 0, 0,
+                    Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE))
+                {
+                    lastX = x;
+                    lastY = y;
+                }
+            };
+            border.MouseLeftButtonUp += (s, e) =>
+            {
+                if (!moving) return;
+                border.ReleaseMouseCapture();
+                e.Handled = true;
+            };
+            border.LostMouseCapture += (s, e) => { if (e.OriginalSource == border) moving = false; };
             Content = border;
             Loaded += (s, e) =>
             {
@@ -921,7 +1085,28 @@ namespace Panseo.Views
                 }
                 CopyImage();
             };
-            KeyDown += (s, e) => { if (e.Key == Key.D0 || e.Key == Key.NumPad0) view.Reset(); };
+            KeyDown += (s, e) => {
+                if (e.Key == Key.Escape) Close();
+                else if (e.Key == Key.D0 || e.Key == Key.NumPad0) restoreSize();
+                else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.C) CopyImage();
+                else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.S) CaptureFiles.Save(this,_image);
+            };
+        }
+
+        internal static Rect GetResizeBounds(Rect start, Vector displacement, int horizontalEdge, int verticalEdge,
+            double border, double ratio, double minWidth, double minHeight, double maxWidth)
+        {
+            // Project the pointer onto the aspect-ratio constraint. The opposite corner is the anchor.
+            double horizontal = horizontalEdge * displacement.X;
+            double vertical = verticalEdge * displacement.Y;
+            double widthChange = horizontalEdge == 0 ? vertical * ratio : verticalEdge == 0 ? horizontal :
+                (horizontal + vertical / ratio) / (1 + 1 / (ratio * ratio));
+            double minimumWidth = Math.Max(minWidth, (minHeight - border) * ratio + border);
+            double width = Math.Max(minimumWidth, Math.Min(maxWidth, start.Width + widthChange));
+            double height = (width - border) / ratio + border;
+            double x = start.Left + (start.Width - width) * (1 - horizontalEdge) / 2;
+            double y = start.Top + (start.Height - height) * (1 - verticalEdge) / 2;
+            return new Rect(x, y, width, height);
         }
 
         private void CopyImage()

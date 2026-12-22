@@ -8,7 +8,7 @@ foreach ($size in 16,20,24,32,48,64,128,256) {
     $graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $graphics.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit
     $graphics.Clear([Drawing.Color]::Transparent)
-    $radius = [single]($size * 0.32)
+    $radius = [single]($size * 0.43)
     $edge = [single]($size - 1)
     $path = [Drawing.Drawing2D.GraphicsPath]::new()
     $path.AddArc(0,0,$radius,$radius,180,90)
@@ -16,16 +16,28 @@ foreach ($size in 16,20,24,32,48,64,128,256) {
     $path.AddArc($edge-$radius,$edge-$radius,$radius,$radius,0,90)
     $path.AddArc(0,$edge-$radius,$radius,$radius,90,90)
     $path.CloseFigure()
-    $brush = [Drawing.Drawing2D.LinearGradientBrush]::new([Drawing.Point]::new(0,0),[Drawing.Point]::new($size,$size),[Drawing.Color]::FromArgb(79,70,229),[Drawing.Color]::FromArgb(147,51,234))
-    $font = [Drawing.Font]::new('Malgun Gothic',[single]($size * 0.34),[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Pixel)
-    $format = [Drawing.StringFormat]::new()
-    $format.Alignment = [Drawing.StringAlignment]::Center
-    $format.LineAlignment = [Drawing.StringAlignment]::Center
-    $format.FormatFlags = [Drawing.StringFormatFlags]::NoWrap
+    $brush = [Drawing.Drawing2D.LinearGradientBrush]::new(
+        [Drawing.Point]::new(0,0),[Drawing.Point]::new($size,$size),
+        [Drawing.Color]::FromArgb(105,68,205),[Drawing.Color]::FromArgb(58,35,133))
+    $wordmark = [Drawing.Drawing2D.GraphicsPath]::new()
     $stream = [IO.MemoryStream]::new()
     try {
         $graphics.FillPath($brush,$path)
-        $graphics.DrawString(([char]0xD310).ToString()+[char]0xC11C,$font,[Drawing.Brushes]::White,[Drawing.RectangleF]::new(0,0,$size,$size),$format)
+        $family = [Drawing.FontFamily]::new('Malgun Gothic')
+        $transform = [Drawing.Drawing2D.Matrix]::new()
+        $stroke = [Drawing.Pen]::new([Drawing.Color]::White,[single]($size * 0.018))
+        $stroke.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
+        try {
+            $wordmark.AddString(([char]0xD310).ToString()+[char]0xC11C,$family,[int][Drawing.FontStyle]::Bold,100,[Drawing.PointF]::Empty,[Drawing.StringFormat]::GenericTypographic)
+            $bounds = $wordmark.GetBounds()
+            $letterScale = [single][Math]::Min($size * 0.80 / $bounds.Width,$size * 0.60 / $bounds.Height)
+            $transform.Scale($letterScale,$letterScale)
+            $transform.Translate([single](($size / $letterScale - $bounds.Width) / 2 - $bounds.X),[single](($size / $letterScale - $bounds.Height) / 2 - $bounds.Y))
+            $wordmark.Transform($transform)
+            $graphics.FillPath([Drawing.Brushes]::White,$wordmark)
+            # Keep narrow Hangul strokes from fading at 16–24 pixels.
+            if ($size -le 24) { $graphics.DrawPath($stroke,$wordmark) }
+        } finally { $stroke.Dispose(); $transform.Dispose(); $family.Dispose() }
         if ($size -eq 256) { $bitmap.Save($stream,[Drawing.Imaging.ImageFormat]::Png) }
         else {
             # Small frames use classic DIB data for .NET Framework NotifyIcon compatibility.
@@ -56,7 +68,7 @@ foreach ($size in 16,20,24,32,48,64,128,256) {
         }
         $frames += ,@{ size=$size; bytes=$stream.ToArray() }
         if ($size -eq 256) { $bitmap.Save((Join-Path $root 'app_logo.png'),[Drawing.Imaging.ImageFormat]::Png) }
-    } finally { $stream.Dispose(); $format.Dispose(); $font.Dispose(); $brush.Dispose(); $path.Dispose(); $graphics.Dispose(); $bitmap.Dispose() }
+    } finally { $stream.Dispose(); $wordmark.Dispose(); $brush.Dispose(); $path.Dispose(); $graphics.Dispose(); $bitmap.Dispose() }
 }
 $file = [IO.File]::Create((Join-Path $root 'panseo.ico'))
 $writer = [IO.BinaryWriter]::new($file)

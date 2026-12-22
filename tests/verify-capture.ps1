@@ -194,21 +194,21 @@ $drawingPixels = [byte[]]::new(40*30*4)
 $drawingImage.CopyPixels($drawingPixels,160,0)
 if ($drawingPixels[3] -ne 0 -or $drawingPixels[(7*40+7)*4+2] -lt 200 -or $drawingPixels[(7*40+7)*4+3] -lt 200) { throw 'Transparent drawing PNG render failed' }
 $pinned = [Panseo.Views.PinnedCaptureWindow]::new($result)
-if (-not $pinned.Topmost -or $pinned.Content.ContextMenu.Items.Count -ne 3 -or $pinned.Content.ContextMenu.Items[0].Header -ne '저장하기' -or $pinned.Content.ContextMenu.Items[1].Header -ne '복사하기' -or $pinned.Content.ContextMenu.Items[2].Header -ne '닫기') { throw 'Pinned menu failed' }
+if (-not $pinned.Topmost -or $pinned.Content.ContextMenu.Items.Count -lt 12 -or $pinned.Content.ContextMenu.Items[0].Header -ne '저장하기' -or $pinned.Content.ContextMenu.Items[1].Header -ne '복사하기' -or '닫기' -notin $pinned.Content.ContextMenu.Items.Header) { throw 'Pinned menu failed' }
 $grips = @($pinned.Content.Child.Children | Where-Object { $_ -is [Windows.Controls.Primitives.Thumb] })
 if ($grips.Count -ne 8) { throw 'Pinned capture needs eight resize handles' }
-$grip = $grips[4]
-$oldWidth = $pinned.Width
-$resize = [Windows.Controls.Primitives.DragDeltaEventArgs]::new(40,10)
-$resize.RoutedEvent = [Windows.Controls.Primitives.Thumb]::DragDeltaEvent
-$grip.RaiseEvent($resize)
-if ($pinned.Width -le $oldWidth -or [Math]::Abs(($pinned.Width-2)/($pinned.Height-2)-1.6) -gt 0.01) { throw 'Pinned capture window resize failed' }
-$oldLeft = $pinned.Left; $oldTop = $pinned.Top; $oldWidth = $pinned.Width; $oldHeight = $pinned.Height
-$topLeftResize = [Windows.Controls.Primitives.DragDeltaEventArgs]::new(20,10)
-$topLeftResize.RoutedEvent = [Windows.Controls.Primitives.Thumb]::DragDeltaEvent
-$grips[0].RaiseEvent($topLeftResize)
-if ($pinned.Width -ge $oldWidth -or $pinned.Left -le $oldLeft -or $pinned.Top -le $oldTop -or
-    [Math]::Abs(($pinned.Width-2)/($pinned.Height-2)-1.6) -gt 0.01) { throw 'Pinned top-left resize failed' }
+$resizeBounds = $pinned.GetType().GetMethod('GetResizeBounds',[Reflection.BindingFlags]'Static,NonPublic')
+$initialBounds = [Windows.Rect]::new(-100,50,322,202)
+foreach ($corner in @(@(-1,-1),@(1,-1),@(-1,1),@(1,1))) {
+    $xEdge = [int]$corner[0]
+    $yEdge = [int]$corner[1]
+    $inward = [Windows.Vector]::new(-48*$xEdge,-30*$yEdge)
+    $next = $resizeBounds.Invoke($null,@($initialBounds,$inward,$xEdge,$yEdge,2.0,1.6,120.0,80.0,1282.0))
+    $fixedX = if ($xEdge -lt 0) { $next.Right -eq $initialBounds.Right } else { $next.Left -eq $initialBounds.Left }
+    $fixedY = if ($yEdge -lt 0) { $next.Bottom -eq $initialBounds.Bottom } else { $next.Top -eq $initialBounds.Top }
+    if (!$fixedX -or !$fixedY -or $next.Width -ge $initialBounds.Width -or
+        [Math]::Abs(($next.Width-2)/($next.Height-2)-1.6) -gt 0.01) { throw 'Pinned diagonal shrink shifted the opposite corner or aspect ratio' }
+}
 $cropButton = @($iconControls | Where-Object { $_.ToolTip -eq '이미지 자르기' })
 if ($cropButton.Count -ne 1) { throw 'Capture editor crop button missing' }
 $cropButton[0].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))

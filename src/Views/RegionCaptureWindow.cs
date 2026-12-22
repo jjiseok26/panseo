@@ -12,7 +12,7 @@ using Panseo.Native;
 
 namespace Panseo.Views
 {
-    public enum RegionCaptureAction { Edit, Copy, Pin, Save }
+    public enum RegionCaptureAction { Edit, Copy, Pin, Save, Ocr }
 
     public sealed class RegionCaptureWindow : Window
     {

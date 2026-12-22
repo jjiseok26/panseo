@@ -8,8 +8,40 @@ using Panseo.Views;
 
 namespace Panseo.Helpers
 {
+    internal sealed class DrawingHistory
+    {
+        private sealed class Change
+        {
+            public OverlayWindow Window;
+            public UIElement Element;
+            public int Index;
+            public bool Added;
+        }
+
+        private readonly Stack<Change> undo = new Stack<Change>();
+        private readonly Stack<Change> redo = new Stack<Change>();
+
+        internal void Record(OverlayWindow window, UIElement element, int index, bool added)
+        {
+            undo.Push(new Change { Window = window, Element = element, Index = index, Added = added });
+            redo.Clear();
+        }
+
+        internal void Step(bool forward)
+        {
+            var source = forward ? redo : undo;
+            if (source.Count == 0) return;
+            var change = source.Pop();
+            change.Window.ApplyChange(change.Element, change.Index, change.Added == forward);
+            (forward ? undo : redo).Push(change);
+        }
+
+        internal void Clear() { undo.Clear(); redo.Clear(); }
+    }
+
     public class OverlayWindowManager
     {
+        private readonly DrawingHistory history = new DrawingHistory();
         private readonly List<OverlayWindow> _overlayWindows = new List<OverlayWindow>();
         private bool _isDisposed = false;
 
@@ -29,7 +61,7 @@ namespace Panseo.Helpers
             for (int i = 0; i < screens.Length; i++)
             {
                 var screen = screens[i];
-                var overlay = new OverlayWindow(screen);
+                var overlay = new OverlayWindow(screen, history);
                 overlay.Show();
                 _overlayWindows.Add(overlay);
             }
@@ -56,18 +88,12 @@ namespace Panseo.Helpers
 
         public void Undo()
         {
-            for (int i = 0; i < _overlayWindows.Count; i++)
-            {
-                _overlayWindows[i].Undo();
-            }
+            history.Step(false);
         }
 
         public void Redo()
         {
-            for (int i = 0; i < _overlayWindows.Count; i++)
-            {
-                _overlayWindows[i].Redo();
-            }
+            history.Step(true);
         }
 
         public void ClearAll()
@@ -83,7 +109,7 @@ namespace Panseo.Helpers
         {
             var snapshots = new List<BitmapSource>();
             foreach (var overlay in _overlayWindows)
-                snapshots.Add(ScreenCapture.Take(overlay.TargetScreen.Bounds));
+                snapshots.Add(ScreenCapture.Take(overlay.TargetScreen.Bounds, true));
             for (int i = 0; i < _overlayWindows.Count; i++)
                 _overlayWindows[i].SetFrozenBackground(snapshots[i]);
         }
@@ -102,6 +128,7 @@ namespace Panseo.Helpers
 
         private void CloseAllOverlays()
         {
+            history.Clear();
             for (int i = 0; i < _overlayWindows.Count; i++)
             {
                 try

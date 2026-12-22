@@ -47,8 +47,15 @@ namespace Panseo.Views
         private bool _isDrawing = false;
         private Point _startPoint;
         private Polyline _currentPolyline;
-        private readonly Stack<UIElement> _undoStack = new Stack<UIElement>();
-        private readonly Stack<UIElement> _redoStack = new Stack<UIElement>();
+        private readonly DrawingHistory history;
+        private static readonly Brush DrawingInputBackground = CreateDrawingInputBackground();
+
+        private static Brush CreateDrawingInputBackground()
+        {
+            var brush = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
+            brush.Freeze();
+            return brush;
+        }
 
         // 포인터 엘리먼트 캐시
         private FrameworkElement _pointerElement;
@@ -57,8 +64,11 @@ namespace Panseo.Views
         private bool _spotlightOutside;
         private Point _textClickPos;
 
-        public OverlayWindow(Screen screen)
+        public OverlayWindow(Screen screen) : this(screen, new DrawingHistory()) { }
+
+        internal OverlayWindow(Screen screen, DrawingHistory sharedHistory)
         {
+            history = sharedHistory;
             InitializeComponent();
             TargetScreen = screen;
 
@@ -216,6 +226,13 @@ namespace Panseo.Views
                 if (propName == "CurrentTool")
                 {
                     if (AppSettings.Instance.CurrentTool == DrawingTool.None && TextEditorBox.Visibility == Visibility.Visible) CommitText();
+                    if (_isDrawing)
+                    {
+                        _isDrawing = false;
+                        _currentPolyline = null;
+                        TempCanvas.Children.Clear();
+                        ReleaseMouseCapture();
+                    }
                     UpdateClickThrough();
                 }
                 else if (propName == "PointerShape" || propName == "PointerSize" || propName == "PointerColor")
@@ -269,6 +286,8 @@ namespace Panseo.Views
         private void UpdateClickThrough()
         {
             bool isDrawingMode = AppSettings.Instance.CurrentTool != DrawingTool.None;
+            // Layered windows pass mouse input through pixels whose alpha is zero.
+            Background = isDrawingMode ? DrawingInputBackground : Brushes.Transparent;
             if (isDrawingMode)
             {
                 Win32.SetClickThrough(_hwnd, false);
@@ -298,6 +317,12 @@ namespace Panseo.Views
                 if (TargetScreen != null && TargetScreen.Bounds.Contains(wheel.pt.X, wheel.pt.Y))
                 {
                     int delta = (short)(wheel.mouseData >> 16);
+                    if (delta != 0 && LiveLens.Active != null && Win32.GetAsyncKeyState(0x11) >= 0)
+                    {
+                        bool resize = Win32.GetAsyncKeyState(0x12) < 0;
+                        Dispatcher.BeginInvoke((Action)(() => { if (LiveLens.Active != null) LiveLens.Active.Adjust(delta, resize); }));
+                        return new IntPtr(1);
+                    }
                     if (delta != 0 && Win32.GetAsyncKeyState(0x12) < 0 && Win32.GetAsyncKeyState(0x11) >= 0 &&
                         AppSettings.Instance.CurrentTool == DrawingTool.None && AppSettings.Instance.PointerShape != PointerShape.None &&
                         !IsCaptureEditorActive())
@@ -375,6 +400,12 @@ namespace Panseo.Views
             if (!Win32.GetCursorPos(out pt)) return;
 
             UpdatePointerPosition(new Point(pt.X, pt.Y), false);
+            if (AppSettings.Instance.CurrentTool == DrawingTool.None ||
+                !TargetScreen.Bounds.Contains(pt.X, pt.Y)) return;
+
+            var hitWindow = Win32.GetAncestor(Win32.WindowFromPoint(pt), 2);
+            if (hitWindow != _hwnd && Win32.IsShellSurface(hitWindow))
+                ApplyMonitorBounds();
         }
 
         internal void UpdatePointerPosition(Point screenPoint, bool force)
@@ -634,7 +665,7 @@ namespace Panseo.Views
             var brush = new SolidColorBrush(settings.DrawingColor);
             brush.Freeze();
 
-            if (settings.CurrentTool == DrawingTool.Pen || settings.CurrentTool == DrawingTool.Highlighter)
+            if (settings.CurrentTool == DrawingTool.FadingPen || settings.CurrentTool == DrawingTool.Pen || settings.CurrentTool == DrawingTool.Highlighter)
             {
                 double thickness = settings.CurrentTool == DrawingTool.Highlighter ? settings.StrokeThickness * 3.5 : settings.StrokeThickness;
                 double opacity = settings.CurrentTool == DrawingTool.Highlighter ? 0.38 : 1.0;
@@ -661,7 +692,7 @@ namespace Panseo.Views
             Point currentPoint = e.GetPosition(DrawingCanvas);
             var settings = AppSettings.Instance;
 
-            if (settings.CurrentTool == DrawingTool.Pen || settings.CurrentTool == DrawingTool.Highlighter)
+            if (settings.CurrentTool == DrawingTool.FadingPen || settings.CurrentTool == DrawingTool.Pen || settings.CurrentTool == DrawingTool.Highlighter)
             {
                 if (_currentPolyline != null)
                 {
@@ -682,7 +713,7 @@ namespace Panseo.Views
         protected override void OnMouseUp(MouseButtonEventArgs e)
         {
             base.OnMouseUp(e);
-            if (!_isDrawing) return;
+            if (!_isDrawing || e.ChangedButton != MouseButton.Left) return;
 
             _isDrawing = false;
             this.ReleaseMouseCapture();
@@ -692,11 +723,23 @@ namespace Panseo.Views
 
             var settings = AppSettings.Instance;
 
-            if (settings.CurrentTool == DrawingTool.Pen || settings.CurrentTool == DrawingTool.Highlighter)
+            if (settings.CurrentTool == DrawingTool.FadingPen || settings.CurrentTool == DrawingTool.Pen || settings.CurrentTool == DrawingTool.Highlighter)
             {
                 if (_currentPolyline != null && _currentPolyline.Points.Count > 1)
                 {
-                    AddDrawingElement(_currentPolyline);
+                    if (settings.CurrentTool == DrawingTool.FadingPen)
+                    {
+                        var line = _currentPolyline;
+                        DrawingCanvas.Children.Add(line);
+                        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(450))
+                            { BeginTime = TimeSpan.FromSeconds(FloatingToolbarWindow.FadeSeconds - 0.45) };
+                        fade.Completed += (s, args) => {
+                            DrawingCanvas.Children.Remove(line);
+                            RefreshOverlayVisibility();
+                        };
+                        line.BeginAnimation(OpacityProperty, fade);
+                    }
+                    else AddDrawingElement(_currentPolyline);
                 }
                 _currentPolyline = null;
             }
@@ -780,9 +823,8 @@ namespace Panseo.Views
 
         private void AddDrawingElement(UIElement element)
         {
-            DrawingCanvas.Children.Add(element);
-            _undoStack.Push(element);
-            _redoStack.Clear();
+            int index = DrawingCanvas.Children.Add(element);
+            history.Record(this, element, index, true);
         }
 
         private void EraseAtPoint(Point pt)
@@ -795,7 +837,7 @@ namespace Panseo.Views
                 if (bounds.Contains(localPt))
                 {
                     DrawingCanvas.Children.RemoveAt(i);
-                    _undoStack.Push(child);
+                    if (!child.HasAnimatedProperties) history.Record(this, child, i, false);
                     break;
                 }
             }
@@ -880,52 +922,27 @@ namespace Panseo.Views
                 }
                 e.Handled = true;
             }
-            else if (e.Key == Key.Z && AppSettings.Instance.CurrentTool != DrawingTool.None &&
-                (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
-            {
-                Undo();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Y && AppSettings.Instance.CurrentTool != DrawingTool.None &&
-                (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
-            {
-                Redo();
-                e.Handled = true;
-            }
         }
 
         #endregion
 
         #region 공개 조작 메서드
 
-        public void Undo()
-        {
-            if (_undoStack.Count > 0)
-            {
-                var element = _undoStack.Pop();
-                DrawingCanvas.Children.Remove(element);
-                _redoStack.Push(element);
-                RefreshOverlayVisibility();
-            }
-        }
+        public void Undo() { history.Step(false); }
+        public void Redo() { history.Step(true); }
 
-        public void Redo()
+        internal void ApplyChange(UIElement element, int index, bool insert)
         {
-            if (_redoStack.Count > 0)
-            {
-                var element = _redoStack.Pop();
-                DrawingCanvas.Children.Add(element);
-                _undoStack.Push(element);
-                RefreshOverlayVisibility();
-            }
+            if (insert) DrawingCanvas.Children.Insert(Math.Min(index, DrawingCanvas.Children.Count), element);
+            else DrawingCanvas.Children.Remove(element);
+            RefreshOverlayVisibility();
         }
 
         public void ClearAll()
         {
             DrawingCanvas.Children.Clear();
             TempCanvas.Children.Clear();
-            _undoStack.Clear();
-            _redoStack.Clear();
+            history.Clear();
             CloseTextEditor(false);
             RefreshOverlayVisibility();
         }

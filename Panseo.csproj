@@ -36,6 +36,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System"><Private>False</Private></Reference>
+    <Reference Include="System.Runtime"><Private>False</Private></Reference>
+    <Reference Include="System.Runtime.WindowsRuntime"><Private>False</Private></Reference>
+    <Reference Include="Windows.Foundation"><HintPath>$(SystemRoot)\System32\WinMetadata\Windows.Foundation.winmd</HintPath><Private>False</Private></Reference>
+    <Reference Include="Windows.Media"><HintPath>$(SystemRoot)\System32\WinMetadata\Windows.Media.winmd</HintPath><Private>False</Private></Reference>
+    <Reference Include="Windows.Graphics"><HintPath>$(SystemRoot)\System32\WinMetadata\Windows.Graphics.winmd</HintPath><Private>False</Private></Reference>
+    <Reference Include="Windows.Storage"><HintPath>$(SystemRoot)\System32\WinMetadata\Windows.Storage.winmd</HintPath><Private>False</Private></Reference>
+    <Reference Include="Windows.Globalization"><HintPath>$(SystemRoot)\System32\WinMetadata\Windows.Globalization.winmd</HintPath><Private>False</Private></Reference>
     <Reference Include="System.Web.Extensions"><Private>False</Private></Reference>
     <Reference Include="System.Data"><Private>False</Private></Reference>
     <Reference Include="System.Drawing"><Private>False</Private></Reference>
@@ -77,6 +84,8 @@
     <Compile Include="src\Views\ZoomImageView.cs" />
     <Compile Include="src\Views\ScreenZoomWindow.cs" />
     <Compile Include="src\Views\ManualWindow.cs" />
+    <Compile Include="src\Views\CaptureExtras.cs" />
+    <Compile Include="src\Views\QuickTools.cs" />
     <Compile Include="src\Helpers\ScreenCapture.cs" />
     <Compile Include="src\Helpers\CaptureTargetDetector.cs" />
     <Compile Include="src\Helpers\ColorPicker.cs" />

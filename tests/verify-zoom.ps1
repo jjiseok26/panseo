@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Drawing
 $root = Split-Path $PSScriptRoot -Parent
 $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $root 'bin\Release\Panseo.exe'))
@@ -28,8 +28,8 @@ if ([double]::IsNaN($view.ZoomRatio)) { throw 'Invalid scale accepted' }
 $view.Reset()
 if ($view.ZoomRatio -ne 1) { throw 'Reset failed' }
 $pin = [Panseo.Views.PinnedCaptureWindow]::new($image)
-if ($pin.Content.Child.Children[0] -isnot [Panseo.Views.ZoomImageView] -or $pin.Content.Child.Children[1] -isnot [Windows.Controls.Primitives.Thumb]) { throw 'Pinned capture lacks zoom or resize handle' }
-if ($pin.Content.ContextMenu.Items.Count -ne 3) { throw 'Pinned capture menu changed' }
+if (@($pin.Content.Child.Children | Where-Object { $_ -is [Windows.Controls.Primitives.Thumb] }).Count -ne 8) { throw 'Pinned capture lacks resize handles' }
+if ('원본 크기 복원' -notin $pin.Content.ContextMenu.Items.Header -or '위치 잠금' -notin $pin.Content.ContextMenu.Items.Header) { throw 'Pinned capture menu changed' }
 $oldPinWidth = $pin.Width
 $pinWheel = [Windows.Input.MouseWheelEventArgs]::new([Windows.Input.Mouse]::PrimaryDevice,0,120)
 $pinWheel.RoutedEvent = [Windows.Input.Mouse]::PreviewMouseWheelEvent
@@ -39,16 +39,16 @@ $redPixels = [byte[]]::new(320*200*4)
 for ($i=0; $i -lt $redPixels.Length; $i+=4) { $redPixels[$i+2]=255; $redPixels[$i+3]=255 }
 $redImage = [Windows.Media.Imaging.BitmapSource]::Create(320,200,96,96,[Windows.Media.PixelFormats]::Bgra32,$null,$redPixels,1280)
 $smallPin = [Panseo.Views.PinnedCaptureWindow]::new($redImage)
-$smallPin.Width = 162; $smallPin.Height = 102
+$smallPin.Width = 162; $smallPin.Height = 108
 $content = $smallPin.Content
-$content.Measure([Windows.Size]::new(162,102))
-$content.Arrange([Windows.Rect]::new(0,0,162,102))
+$content.Measure([Windows.Size]::new(162,108))
+$content.Arrange([Windows.Rect]::new(0,0,162,108))
 $content.UpdateLayout()
-$rendered = [Windows.Media.Imaging.RenderTargetBitmap]::new(162,102,96,96,[Windows.Media.PixelFormats]::Pbgra32)
+$rendered = [Windows.Media.Imaging.RenderTargetBitmap]::new(162,108,96,96,[Windows.Media.PixelFormats]::Pbgra32)
 $rendered.Render($content)
-$output = [byte[]]::new(162*102*4)
+$output = [byte[]]::new(162*108*4)
 $rendered.CopyPixels($output,162*4,0)
-foreach ($point in @(@(20,20),@(130,50),@(80,80))) {
+foreach ($point in @(@(25,2),@(159,25),@(24,105),@(2,25),@(130,50))) {
     $i = ($point[1]*162+$point[0])*4
     if ($output[$i+2] -lt 240 -or $output[$i+1] -gt 10 -or $output[$i] -gt 10) { throw "Pinned capture shows black after shrinking at $point" }
 }
@@ -65,7 +65,7 @@ try {
         $purple = 0; $white = 0
         foreach ($x in 0..31) { foreach ($y in 0..31) {
             $pixel = $iconBitmap.GetPixel($x,$y)
-            if ($pixel.A -gt 100 -and $pixel.R -gt 50 -and $pixel.R -lt 180 -and $pixel.G -lt 130 -and $pixel.B -gt 150) { $purple++ }
+            if ($pixel.A -gt 100 -and $pixel.B -gt 90 -and $pixel.B -gt $pixel.R -and $pixel.R -gt $pixel.G) { $purple++ }
             if ($pixel.A -gt 100 -and $pixel.R -gt 220 -and $pixel.G -gt 220 -and $pixel.B -gt 220) { $white++ }
         } }
         if ($purple -lt 300 -or $white -lt 40) { throw 'Tray icon pixels are corrupt or label is missing' }

@@ -43,6 +43,7 @@ namespace Panseo.Native
         public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
         public const uint SWP_NOSIZE = 0x0001;
         public const uint SWP_NOMOVE = 0x0002;
+        public const uint SWP_NOZORDER = 0x0004;
         public const uint SWP_NOACTIVATE = 0x0010;
         public const uint SWP_SHOWWINDOW = 0x0040;
 
@@ -81,6 +82,32 @@ namespace Panseo.Native
             if ((GetAsyncKeyState(0x02) & 0x8000) != 0) return true;
             var info = new GUITHREADINFO { cbSize = (uint)Marshal.SizeOf(typeof(GUITHREADINFO)) };
             return GetGUIThreadInfo(0, ref info) && (info.flags & GUI_INMENUMODE) != 0;
+        }
+
+        [DllImport("user32.dll")]
+        internal static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int capacity);
+
+        internal static bool IsShellSurface(IntPtr window)
+        {
+            if (window == IntPtr.Zero) return false;
+            var name = new System.Text.StringBuilder(128);
+            GetClassName(window, name, name.Capacity);
+            switch (name.ToString())
+            {
+                case "Shell_TrayWnd":
+                case "Shell_SecondaryTrayWnd":
+                case "DV2ControlHost":
+                case "Windows.UI.Core.CoreWindow":
+                case "XamlExplorerHostIslandWindow":
+                case "TopLevelWindowForOverflowXamlIsland":
+                case "Windows.UI.Composition.DesktopWindowContentBridge":
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         [DllImport("user32.dll")]

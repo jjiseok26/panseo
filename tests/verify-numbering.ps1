@@ -6,8 +6,11 @@ $flags = [Reflection.BindingFlags]'Instance,NonPublic'
 $settings = [Panseo.Models.AppSettings]::Instance
 $settings.ResetNumbering()
 $settings.CurrentTool = [Panseo.Models.DrawingTool]::Number
-$one = [Panseo.Views.OverlayWindow]::new([Windows.Forms.Screen]::PrimaryScreen)
-$two = [Panseo.Views.OverlayWindow]::new([Windows.Forms.Screen]::PrimaryScreen)
+$historyType = [Panseo.Views.OverlayWindow].Assembly.GetType('Panseo.Helpers.DrawingHistory')
+$history = [Activator]::CreateInstance($historyType,$true)
+$constructor = [Panseo.Views.OverlayWindow].GetConstructor($flags,$null,[type[]]@([Windows.Forms.Screen],$historyType),$null)
+$one = $constructor.Invoke(@([Windows.Forms.Screen]::PrimaryScreen,$history))
+$two = $constructor.Invoke(@([Windows.Forms.Screen]::PrimaryScreen,$history))
 $down = $one.GetType().GetMethod('OnMouseDown',$flags)
 foreach ($overlay in @($one,$one,$two)) {
     $event = [Windows.Input.MouseButtonEventArgs]::new([Windows.Input.Mouse]::PrimaryDevice,0,[Windows.Input.MouseButton]::Left)
@@ -19,7 +22,11 @@ $canvasOne = $one.FindName('DrawingCanvas')
 $canvasTwo = $two.FindName('DrawingCanvas')
 if ($canvasOne.Children.Count -ne 2 -or $canvasOne.Children[0].Tag -ne 1 -or $canvasOne.Children[1].Tag -ne 2 -or $canvasTwo.Children[0].Tag -ne 3) { throw 'Click sequence does not span monitors' }
 $one.Undo()
+if ($canvasOne.Children.Count -ne 2 -or $canvasTwo.Children.Count -ne 0) { throw 'Undo must remove only the newest number across monitors' }
+$one.Undo()
 if ($canvasOne.Children.Count -ne 1) { throw 'Number undo failed' }
+$two.Redo()
+if ($canvasTwo.Children.Count -ne 0) { throw 'Redo must restore only one number across monitors' }
 $one.Redo()
 if ($canvasOne.Children.Count -ne 2 -or $canvasOne.Children[1].Tag -ne 2 -or $settings.TakeNextNumber() -ne 4) { throw 'Number redo/sequence failed' }
 $settings.ResetNumbering()

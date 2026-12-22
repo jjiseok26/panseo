@@ -24,7 +24,6 @@ namespace Panseo.Views
         private bool _isCapturing;
         private ScreenZoomWindow _zoomWindow;
         private ManualWindow _manualWindow;
-        private BitmapSource _lastCapture;
         private System.Drawing.Rectangle _lastCaptureBounds;
 
         public bool IsMenuOpen
@@ -50,6 +49,8 @@ namespace Panseo.Views
         private bool _drawingHotkeyRegistered;
         private bool _drawingNumpadHotkeyRegistered;
         private bool _drawingShortcutDown;
+        private readonly System.Collections.Generic.HashSet<int> _editingKeysDown =
+            new System.Collections.Generic.HashSet<int>();
 
         private const int HOTKEY_ID_F1 = 9000;
         private const int HOTKEY_ID_F3 = 9002;
@@ -111,12 +112,9 @@ namespace Panseo.Views
                 Win32.RegisterHotKey(helper.Handle, HOTKEY_ID_F1, MOD_CONTROL, VK_F1);
                 Win32.RegisterHotKey(helper.Handle, HOTKEY_ID_F3, MOD_CONTROL, VK_F3);
                 Win32.RegisterHotKey(helper.Handle, HOTKEY_ID_F4, MOD_CONTROL, VK_F4);
-                _captureHotkeyRegistered = Win32.RegisterHotKey(helper.Handle, HOTKEY_ID_CAPTURE, 0x4000, VK_F1);
-                _pinHotkeyRegistered = Win32.RegisterHotKey(helper.Handle, HOTKEY_ID_PIN, 0x4000, VK_F3);
+                RegisterExtras(helper.Handle);
                 Win32.RegisterHotKey(helper.Handle, HOTKEY_ID_MOUSE, MOD_CONTROL, 0x4D);
-                _zoomHotkeyRegistered = Win32.RegisterHotKey(helper.Handle, HOTKEY_ID_ZOOM, MOD_CONTROL | 0x4000, 0x31);
                 _zoomNumpadHotkeyRegistered = Win32.RegisterHotKey(helper.Handle, HOTKEY_ID_ZOOM_NUMPAD, MOD_CONTROL | 0x4000, 0x61);
-                _drawingHotkeyRegistered = Win32.RegisterHotKey(helper.Handle, HOTKEY_ID_DRAWING, MOD_CONTROL | 0x4000, 0x32);
                 _drawingNumpadHotkeyRegistered = Win32.RegisterHotKey(helper.Handle, HOTKEY_ID_DRAWING_NUMPAD, MOD_CONTROL | 0x4000, 0x62);
                 for (int i = 0; i < PointerShortcutShapes.Length; i++)
                 {
@@ -149,6 +147,7 @@ namespace Panseo.Views
             try
             {
                 var helper = new WindowInteropHelper(this);
+                ReleaseExtras(helper.Handle);
                 Win32.UnregisterHotKey(helper.Handle, HOTKEY_ID_F1);
                 Win32.UnregisterHotKey(helper.Handle, HOTKEY_ID_F3);
                 Win32.UnregisterHotKey(helper.Handle, HOTKEY_ID_F4);
@@ -184,6 +183,7 @@ namespace Panseo.Views
             if (msg == Win32.WM_HOTKEY)
             {
                 int id = wParam.ToInt32();
+                if (_settingsOpen) { handled = true; return IntPtr.Zero; }
                 if (_isCapturing)
                 {
                     if (id == HOTKEY_ID_PIN)
@@ -193,6 +193,14 @@ namespace Panseo.Views
                             { ((RegionCaptureWindow)window).PinSelection(); break; }
                     }
                     handled = true;
+                    return IntPtr.Zero;
+                }
+                if (id >= 9100 && id <= 9102)
+                {
+                    handled = true;
+                    if (id == 9100) LensClick(null,null);
+                    if (id == 9101) HistoryClick(null,null);
+                    if (id == 9102) OcrClick(null,null);
                     return IntPtr.Zero;
                 }
                 if (id == HOTKEY_ID_ZOOM || id == HOTKEY_ID_ZOOM_NUMPAD) { ToggleScreenZoom(); handled = true; return IntPtr.Zero; }
@@ -257,6 +265,9 @@ namespace Panseo.Views
 
         private IntPtr KeyboardHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
+            if (nCode >= 0 && (wParam.ToInt32() == Win32.WM_KEYUP || wParam.ToInt32() == Win32.WM_SYSKEYUP))
+                _editingKeysDown.Remove(Marshal.ReadInt32(lParam));
+
             if (nCode >= 0 && (!_drawingHotkeyRegistered || !_drawingNumpadHotkeyRegistered))
             {
                 int message = wParam.ToInt32();
@@ -302,12 +313,17 @@ namespace Panseo.Views
                 }
             }
             // 캡처 창의 입력은 해당 창이 처리하여 바탕화면 판서와 충돌하지 않게 한다.
-            if ((IsActive && Keyboard.FocusedElement is TextBox) || _isCapturing || _zoomWindow != null || App.IsUpdateGuideActive || (_manualWindow != null && _manualWindow.IsActive) || GetActiveCaptureEditor() != null)
+            if (_settingsOpen || (Keyboard.FocusedElement is TextBox && ((TextBox)Keyboard.FocusedElement).IsKeyboardFocused) || _isCapturing || _zoomWindow != null || App.IsUpdateGuideActive || (_manualWindow != null && _manualWindow.IsActive) || GetActiveCaptureEditor() != null)
                 return Win32.CallNextHookEx(_keyboardHookId, nCode, wParam, lParam);
             if (nCode >= 0 && (wParam.ToInt32() == Win32.WM_KEYDOWN || wParam.ToInt32() == Win32.WM_SYSKEYDOWN))
             {
                 var kbd = (Win32.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Win32.KBDLLHOOKSTRUCT));
                 int vk = (int)kbd.vkCode;
+                if (vk == 0x1B && LiveLens.Active != null)
+                {
+                    Dispatcher.BeginInvoke((Action)(() => { if (LiveLens.Active != null) LiveLens.Active.Close(); }));
+                    return new IntPtr(1);
+                }
                 ModifierKeys modifiers = GetGlobalModifiers();
 
                 if (modifiers == ModifierKeys.None &&
@@ -404,8 +420,16 @@ namespace Panseo.Views
             {
                 if ((vk == 0x5A || vk == 0x59) && AppSettings.Instance.CurrentTool == DrawingTool.None)
                     return false;
-                if (vk == 0x5A) { Dispatcher.BeginInvoke((Action)(() => _overlayManager.Undo())); return true; }
-                if (vk == 0x59) { Dispatcher.BeginInvoke((Action)(() => _overlayManager.Redo())); return true; }
+                if (vk == 0x5A || vk == 0x59)
+                {
+                    if (_editingKeysDown.Add(vk) && _overlayManager != null)
+                        Dispatcher.BeginInvoke((Action)(() =>
+                        {
+                            if (vk == 0x5A) _overlayManager.Undo();
+                            else _overlayManager.Redo();
+                        }));
+                    return true;
+                }
                 if (vk == 0x2E) { Dispatcher.BeginInvoke((Action)(() => BtnClearAll_Click(null, null))); return true; }
             }
             if (modifiers != ModifierKeys.None) return false;
@@ -428,6 +452,11 @@ namespace Panseo.Views
                 return true;
             }
 
+            if (vk == FadeKey && AppSettings.Instance.CurrentTool != DrawingTool.None)
+            {
+                Dispatcher.BeginInvoke((Action)(() => SelectTool(DrawingTool.FadingPen)));
+                return true;
+            }
             if (vk == 0x4E) // N: 번호 넣기
             {
                 Dispatcher.BeginInvoke((Action)(() => SelectTool(DrawingTool.Number)));
@@ -599,11 +628,12 @@ namespace Panseo.Views
                 ? "마우스 모드 · 평소처럼 클릭하세요"
                 : "판서 모드 · " + toolName;
             TxtModeHint.Text = tool == DrawingTool.None
-                ? "Ctrl+2로 판서를 시작할 수 있어요"
+                ? bindings[6] + "로 판서를 시작할 수 있어요"
                 : tool == DrawingTool.Text ? "화면을 클릭해 글자 입력 · Esc로 마우스 복귀"
                 : tool == DrawingTool.Number ? "화면을 클릭해 번호 표시 · Esc로 마우스 복귀"
                 : tool == DrawingTool.Eraser ? "지울 판서를 클릭하세요 · Esc로 마우스 복귀"
                 : "화면을 드래그해 그리세요 · Esc로 마우스 복귀";
+
 
             if (tool != DrawingTool.None)
             {
@@ -625,6 +655,7 @@ namespace Panseo.Views
             switch (tool)
             {
                 case DrawingTool.Pen: return "일반 펜";
+                case DrawingTool.FadingPen: return "잔상펜";
                 case DrawingTool.Highlighter: return "형광펜";
                 case DrawingTool.Arrow: return "화살표";
                 case DrawingTool.Rectangle: return "사각형";
@@ -642,6 +673,9 @@ namespace Panseo.Views
             switch (tool)
             {
                 case DrawingTool.None: RbToolMouse.IsChecked = true; break;
+                case DrawingTool.FadingPen:
+                    foreach (var radio in new[] { RbToolMouse, RbToolPen, RbToolHighlighter, RbToolLine, RbToolRectangle, RbToolEllipse, RbToolArrow, RbToolText, RbToolNumber, RbToolEraser }) radio.IsChecked = false;
+                    break;
                 case DrawingTool.Pen: RbToolPen.IsChecked = true; break;
                 case DrawingTool.Highlighter: RbToolHighlighter.IsChecked = true; break;
                 case DrawingTool.Arrow: RbToolArrow.IsChecked = true; break;
@@ -1044,7 +1078,12 @@ namespace Panseo.Views
             }
             else
             {
-                if (_overlayManager != null && Win32.IsContextMenuActive()) _overlayManager.FreezeDesktop();
+                if (_overlayManager != null &&
+                    (Win32.IsContextMenuActive() || Win32.IsShellSurface(Win32.GetForegroundWindow())))
+                {
+                    try { _overlayManager.FreezeDesktop(); }
+                    catch (System.ComponentModel.Win32Exception) { }
+                }
                 SelectTool(_lastActiveDrawingTool != DrawingTool.None ? _lastActiveDrawingTool : DrawingTool.Pen);
             }
         }
@@ -1237,10 +1276,9 @@ namespace Panseo.Views
             BitmapSource image = null;
             try { if (Clipboard.ContainsImage()) image = Clipboard.GetImage(); }
             catch (System.Runtime.InteropServices.ExternalException) { }
-            if (image == null) image = _lastCapture;
+            if (image == null) image = CaptureExtras.Latest();
             if (image == null) { StartCapture(true); return; }
-            var location = _lastCapture != null && image.PixelWidth == _lastCapture.PixelWidth &&
-                image.PixelHeight == _lastCapture.PixelHeight
+            var location = image.PixelWidth == _lastCaptureBounds.Width && image.PixelHeight == _lastCaptureBounds.Height
                 ? (System.Drawing.Rectangle?)_lastCaptureBounds : null;
             new PinnedCaptureWindow(image, location).Show();
         }
@@ -1320,6 +1358,7 @@ namespace Panseo.Views
             var bounds = System.Windows.Forms.Screen.FromPoint(cursor).Bounds;
             try
             {
+                if (LiveLens.Active != null) LiveLens.Active.Close();
                 SelectTool(DrawingTool.None);
                 AppSettings.Instance.PointerShape = PointerShape.None;
                 CloseMenu();
@@ -1353,7 +1392,7 @@ namespace Panseo.Views
             }
         }
 
-        private async void StartCapture(bool pin)
+        private async void StartCapture(bool pin, bool ocr = false)
         {
             if (_isCapturing) return;
             _isCapturing = true;
@@ -1361,6 +1400,7 @@ namespace Panseo.Views
             var pointer = AppSettings.Instance.PointerShape;
             try
             {
+                if (LiveLens.Active != null) LiveLens.Active.Close();
                 SelectTool(DrawingTool.None);
                 AppSettings.Instance.PointerShape = PointerShape.None;
                 CloseMenu();
@@ -1372,14 +1412,14 @@ namespace Panseo.Views
                 var suggested = CaptureTargetDetector.Detect(cursor, bounds);
                 BitmapSource snapshot = ScreenCapture.Take(bounds);
                 var selector = new RegionCaptureWindow(snapshot, bounds, suggested, cursor)
-                { DefaultAction = pin ? RegionCaptureAction.Pin : RegionCaptureAction.Edit };
+                { DefaultAction = ocr ? RegionCaptureAction.Ocr : pin ? RegionCaptureAction.Pin : RegionCaptureAction.Edit };
                 if (selector.ShowDialog() == true)
                 {
-                    _lastCapture = selector.Selection;
+                    if (selector.Action == RegionCaptureAction.Ocr) { CaptureExtras.ReadText(selector.Selection); return; }
+                    CaptureExtras.Remember(selector.Selection);
                     _lastCaptureBounds = selector.SelectionBounds;
                     if (selector.Action == RegionCaptureAction.Pin)
                     {
-                        CaptureFiles.Copy(selector.Selection);
                         new PinnedCaptureWindow(selector.Selection, selector.SelectionBounds).Show();
                     }
                     else if (selector.Action == RegionCaptureAction.Save)

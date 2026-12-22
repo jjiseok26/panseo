@@ -56,10 +56,11 @@ if ($shortcutSource -notmatch 'ApplySystemCursor\(AppSettings\.Instance\.CursorS
     $appSource -notmatch 'ApplySystemCursor\(Panseo\.Models\.AppSettings\.Instance\.CursorShape\)' -or
     $appSource -notmatch 'OnExit[\s\S]*RestoreSystemCursors\(\)' -or
     $cursorSource -notmatch 'SetSystemCursor\(copy, OcrNormal\)') { throw 'Global Windows pointer application or restore is missing' }
-if ($shortcutSource -notmatch 'HOTKEY_ID_CAPTURE, 0x4000, VK_F1' -or $shortcutSource -notmatch 'HOTKEY_ID_PIN, 0x4000, VK_F3') { throw 'F1/F3 global hotkeys missing' }
+$quickSource = Get-Content (Join-Path $root 'src\Views\QuickTools.cs') -Raw
+if ($quickSource -notmatch 'HOTKEY_ID_CAPTURE,HOTKEY_ID_PIN' -or $quickSource -notmatch 'Win32.RegisterHotKey') { throw 'Configurable global hotkeys missing' }
 if ($shortcutSource -notmatch 'window is RegionCaptureWindow && window.IsActive' -or
     (Get-Content (Join-Path $root 'src\Views\RegionCaptureWindow.cs') -Raw) -notmatch 'e.Key == Key.F3') { throw 'F3 does not pin the active capture selection' }
-if ($shortcutSource -notmatch '_zoomHotkeyRegistered = Win32.RegisterHotKey' -or $shortcutSource -notmatch '_zoomNumpadHotkeyRegistered = Win32.RegisterHotKey' -or $shortcutSource -notmatch 'if \(nCode >= 0 && \(!_zoomHotkeyRegistered \|\| !_zoomNumpadHotkeyRegistered\)\)') { throw 'Zoom hotkey fallback missing' }
+if ($quickSource -notmatch '_zoomHotkeyRegistered = ok' -or $shortcutSource -notmatch '_zoomNumpadHotkeyRegistered = Win32.RegisterHotKey' -or $shortcutSource -notmatch 'if \(nCode >= 0 && \(!_zoomHotkeyRegistered \|\| !_zoomNumpadHotkeyRegistered\)\)') { throw 'Zoom hotkey fallback missing' }
 $zoomKeys = $window.GetType().GetMethod('IsZoomKeyCombination',[Reflection.BindingFlags]'Static,NonPublic')
 $drawingModeKeys = $window.GetType().GetMethod('IsDrawingModeKeyCombination',[Reflection.BindingFlags]'Static,NonPublic')
 if (-not $drawingModeKeys.Invoke($null,@([int]0x100,[uint32]0x32,$true,$false,$false)) -or
