@@ -21,6 +21,12 @@ $window.SelectTool([Panseo.Models.DrawingTool]::None)
 [void]$refreshMode.Invoke($window, @())
 if ($window.FindName('TxtModeStatus').Text -notmatch '마우스 모드' -or
     $window.FindName('TxtModeHint').Text -notmatch 'Ctrl\+2') { throw 'Mouse mode guidance is missing' }
+$modeButton = $window.FindName('BtnToggleDrawingMode')
+$modeClick = [Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent)
+$modeButton.RaiseEvent($modeClick)
+if ($modeButton.Content -ne '판서 종료' -or [Panseo.Models.AppSettings]::Instance.CurrentTool -eq [Panseo.Models.DrawingTool]::None) { throw 'Mode button did not start drawing' }
+$modeButton.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+if ($modeButton.Content -ne '판서 시작' -or [Panseo.Models.AppSettings]::Instance.CurrentTool -ne [Panseo.Models.DrawingTool]::None) { throw 'Mode button did not restore mouse mode' }
 $layout = $window.FindName('MenuLayout')
 if ($layout.DesiredSize.Width -gt 350 -or $layout.DesiredSize.Height -lt 600) { throw 'Menu measurement failed.' }
 $card = $window.FindName('MenuCard')
@@ -36,6 +42,20 @@ $clear = $window.FindName('BtnClearAll')
 $zoom = $window.FindName('BtnScreenZoom')
 $pin = $window.FindName('BtnPinScreenshot')
 $save = $window.FindName('BtnSaveScreenshot')
+$lens = $window.FindName('LensButton')
+$effectsOff = $window.FindName('RbPointerNone')
+$fade = $window.FindName('FadeButton')
+$pen = $window.FindName('RbToolPen')
+if ($lens.Parent -ne $effectsOff.Parent -or
+    $lens.TranslatePoint([Windows.Point]::new(0,0), $card).X -ge $effectsOff.TranslatePoint([Windows.Point]::new(0,0), $card).X) {
+    throw 'Magnifier must be to the left of Effects Off'
+}
+if ($fade -isnot [Windows.Controls.RadioButton] -or $fade.GroupName -ne $pen.GroupName) {
+    throw 'Fading pen is not in the drawing tool group'
+}
+$window.SelectTool([Panseo.Models.DrawingTool]::FadingPen)
+if (-not $fade.IsChecked -or $pen.IsChecked) { throw 'Selected fading pen is not shown' }
+$window.SelectTool([Panseo.Models.DrawingTool]::None)
 if ($clear.Parent -ne $zoom.Parent -or $pin.Parent -ne $save.Parent -or $clear.Parent -ne $pin.Parent -or
     $clear.TransformToAncestor($card).Transform([Windows.Point]::new(0,0)).X -ge $zoom.TransformToAncestor($card).Transform([Windows.Point]::new(0,0)).X -or
     $save.TransformToAncestor($card).Transform([Windows.Point]::new(0,0)).X -ge $pin.TransformToAncestor($card).Transform([Windows.Point]::new(0,0)).X) { throw 'Capture/zoom button order failed' }

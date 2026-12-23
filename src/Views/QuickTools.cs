@@ -17,6 +17,7 @@ namespace Panseo.Views
         internal static LiveLens Active;
         private readonly DispatcherTimer timer = new DispatcherTimer();
         private readonly Image image = new Image();
+        private IntPtr hwnd;
         private double zoom = 2;
         private int diameter = 220;
         private System.Drawing.Bitmap frame;
@@ -37,7 +38,9 @@ namespace Panseo.Views
             image.SizeChanged += (s,e) => image.Clip = new EllipseGeometry(new Rect(image.RenderSize));
             Loaded += (s,e) => {
                 Active = this;
-                Win32.SetClickThrough(new WindowInteropHelper(this).Handle,true);
+                hwnd = new WindowInteropHelper(this).Handle;
+                Win32.SetClickThrough(hwnd, true);
+                Win32.ExcludeFromCapture(hwnd);
                 timer.Interval = TimeSpan.FromMilliseconds(40);
                 timer.Tick += Refresh;
                 timer.Start();
@@ -52,17 +55,19 @@ namespace Panseo.Views
             else zoom = Math.Max(1.5, Math.Min(10, zoom + Math.Sign(delta)*0.5));
         }
 
+        internal static System.Drawing.Rectangle CenteredBounds(System.Drawing.Point point, int size)
+        {
+            return new System.Drawing.Rectangle(point.X - size / 2, point.Y - size / 2, size, size);
+        }
+
         private void Refresh(object sender, EventArgs args)
         {
             var p = System.Windows.Forms.Cursor.Position;
             var b = System.Windows.Forms.Screen.FromPoint(p).Bounds;
             int size = Math.Min(diameter, Math.Min(b.Width / 3,b.Height));
-            int n = Math.Max(1,(int)(size / zoom));
-            int x = Math.Max(b.Left,Math.Min(b.Right-n,p.X-n/2));
-            int y = Math.Max(b.Top,Math.Min(b.Bottom-n,p.Y-n/2));
-            int left = p.X < b.Left + b.Width/2 ? x+n+10 : x-size-10;
-            int top = Math.Max(b.Top, Math.Min(b.Bottom-size,p.Y-size/2));
-            Win32.SetWindowPos(new WindowInteropHelper(this).Handle,Win32.HWND_TOPMOST,left,top,size,size,Win32.SWP_NOACTIVATE);
+            int n = Math.Max(1, (int)Math.Round(size / zoom));
+            var sample = CenteredBounds(p, n);
+            var lens = CenteredBounds(p, size);
             if (frame == null || frame.Width != n)
             {
                 if (frame != null) frame.Dispose();
@@ -71,10 +76,26 @@ namespace Panseo.Views
             }
             try
             {
-                using (var g = System.Drawing.Graphics.FromImage(frame)) g.CopyFromScreen(x,y,0,0,frame.Size);
+                using (var g = System.Drawing.Graphics.FromImage(frame))
+                {
+                    if (b.Contains(sample)) g.CopyFromScreen(sample.Location, System.Drawing.Point.Empty, sample.Size);
+                    else
+                    {
+                        // Keep the pointer centered across monitor seams and leave unoccupied desktop areas neutral.
+                        g.Clear(System.Drawing.Color.WhiteSmoke);
+                        foreach (var screen in System.Windows.Forms.Screen.AllScreens)
+                        {
+                            var visible = System.Drawing.Rectangle.Intersect(screen.Bounds, sample);
+                            if (visible.Width <= 0 || visible.Height <= 0) continue;
+                            g.CopyFromScreen(visible.Location,
+                                new System.Drawing.Point(visible.Left - sample.Left, visible.Top - sample.Top), visible.Size);
+                        }
+                    }
+                }
                 var pixels = frame.LockBits(new System.Drawing.Rectangle(0,0,n,n),System.Drawing.Imaging.ImageLockMode.ReadOnly,frame.PixelFormat);
                 try { surface.WritePixels(new Int32Rect(0,0,n,n),pixels.Scan0,n*pixels.Stride,pixels.Stride); }
                 finally { frame.UnlockBits(pixels); }
+                Win32.SetWindowPos(hwnd, Win32.HWND_TOPMOST, lens.Left, lens.Top, size, size, Win32.SWP_NOACTIVATE);
             }
             catch (System.ComponentModel.Win32Exception) { Close(); }
         }
@@ -93,8 +114,11 @@ namespace Panseo.Views
         private void FadeClick(object s,RoutedEventArgs e) { SelectTool(DrawingTool.FadingPen); }
         private void LensClick(object s,RoutedEventArgs e)
         {
-            if (LiveLens.Active != null) LiveLens.Active.Close();
-            else new LiveLens().Show();
+            if (LiveLens.Active != null) { LiveLens.Active.Close(); return; }
+            var lens = new LiveLens();
+            LensButton.Content = "돋보기 끄기";
+            lens.Closed += (sender, args) => LensButton.Content = "돋보기";
+            lens.Show();
         }
         private void HistoryClick(object s,RoutedEventArgs e)
         {
@@ -159,14 +183,15 @@ namespace Panseo.Views
             BtnPinScreenshot.ToolTip = "새 영역 고정 · " + bindings[4] + " 키는 클립보드 이미지 고정";
             BtnScreenZoom.ToolTip = "화면 확대 및 축소 · " + bindings[5];
             FadeButton.ToolTip = "쓴 뒤 " + FadeSeconds + "초 후 사라지는 펜 · " + bindings[7];
-            FadeButton.Content = "잔상펜 " + bindings[7];
-            LensButton.ToolTip = "실시간 돋보기 · " + bindings[0] + " · 휠 배율 · Alt+휠 크기";
+            FadeButton.Content = "잔상펜 [" + bindings[7] + "]";
+            LensButton.ToolTip = "포인터를 중심으로 확대 · " + bindings[0] + " · 휠 배율 · Alt+휠 크기";
             HistoryButton.ToolTip = "캡처 기록 · " + bindings[1];
             OcrButton.ToolTip = "영역 문자 추출 · " + bindings[2];
             ((System.Windows.Documents.Run)((TextBlock)BtnSaveScreenshot.Content).Inlines.LastInline).Text = bindings[3];
-            ((System.Windows.Documents.Run)((TextBlock)BtnPinScreenshot.Content).Inlines.LastInline).Text = bindings[4] + ": 붙여넣기";
+            ((System.Windows.Documents.Run)((TextBlock)BtnPinScreenshot.Content).Inlines.LastInline).Text = bindings[4] + " · 최근 이미지";
             ((System.Windows.Documents.Run)((TextBlock)BtnScreenZoom.Content).Inlines.LastInline).Text = bindings[5];
-            DrawingHeading.Text = "✏️ 판서 & 그리기 도구 [" + bindings[6] + "]";
+            DrawingHeading.Text = "판서 및 그리기 도구 [" + bindings[6] + "]";
+            UpdateCircleVisual();
             return true;
         }
 

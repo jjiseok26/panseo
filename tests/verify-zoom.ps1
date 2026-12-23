@@ -2,6 +2,14 @@
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Drawing
 $root = Split-Path $PSScriptRoot -Parent
 $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $root 'bin\Release\Panseo.exe'))
+$lensBounds = $assembly.GetType('Panseo.Views.LiveLens').GetMethod('CenteredBounds',[Reflection.BindingFlags]'Static,NonPublic')
+$cursor = [Drawing.Point]::new(-20,25)
+foreach ($diameter in 110,220) {
+    $bounds = $lensBounds.Invoke($null,@($cursor,$diameter))
+    if ($bounds.Left + $bounds.Width / 2 -ne $cursor.X -or $bounds.Top + $bounds.Height / 2 -ne $cursor.Y) {
+        throw 'Magnifier source or lens is not centered on the pointer'
+    }
+}
 $pixels = [byte[]]::new(320*200*4)
 $image = [Windows.Media.Imaging.BitmapSource]::Create(320,200,96,96,[Windows.Media.PixelFormats]::Bgra32,$null,$pixels,1280)
 $view = [Panseo.Views.ZoomImageView]::new($image,$true)

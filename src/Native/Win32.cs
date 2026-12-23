@@ -41,6 +41,17 @@ namespace Panseo.Native
         public const uint GUI_INMENUMODE = 0x00000004;
 
         public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+
+        internal static void ExcludeFromCapture(IntPtr hwnd)
+        {
+            if (Environment.OSVersion.Version.Build >= 19041)
+                SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+        }
         public const uint SWP_NOSIZE = 0x0001;
         public const uint SWP_NOMOVE = 0x0002;
         public const uint SWP_NOZORDER = 0x0004;

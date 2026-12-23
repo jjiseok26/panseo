@@ -171,8 +171,8 @@
             <Grid x:Name="MenuLayout" Width="310" Margin="12,10,12,10">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" /> <!-- 헤더 (드래그 가능) -->
-                    <RowDefinition Height="*" />    <!-- 도구 영역 -->
-                    <RowDefinition Height="Auto" /> <!-- 하단 푸터 (단축키 및 저작권) -->
+                    <RowDefinition Height="Auto" /> <!-- 현재 모드와 주요 동작 -->
+                    <RowDefinition Height="Auto" /> <!-- 도구 영역 -->
                 </Grid.RowDefinitions>
 
                 <!-- 헤더 영역 (마우스 드래그로 이동 가능) -->
@@ -210,14 +210,26 @@
                     </StackPanel>
                 </Grid>
 
+                <Border Grid.Row="1" Background="#28233B" BorderBrush="#51456C" BorderThickness="1" CornerRadius="10" Padding="8,6" Margin="0,0,0,8">
+                    <DockPanel LastChildFill="True">
+                        <Button x:Name="BtnToggleDrawingMode" DockPanel.Dock="Right" Content="판서 시작" MinWidth="80"
+                                Style="{StaticResource SidebarButtonStyle}" Background="#6360A5" Click="BtnToggleDrawingMode_Click"/>
+                        <StackPanel Margin="0,0,6,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="TxtModeStatus" Foreground="#F1EBFF" FontSize="12" FontWeight="SemiBold"
+                                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="TxtModeHint" Foreground="#D8CFE8" FontSize="10" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
                 <!-- 포인터, 판서, 빠른 도구를 세로로 표시 -->
-                <StackPanel Grid.Row="1">
+                <StackPanel Grid.Row="2">
 
                         <!-- 섹션 1: 🎯 마우스 포인터 효과 -->
                         <Border Background="{StaticResource ItemBgBrush}" BorderBrush="#15FFFFFF" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,0,8">
                             <StackPanel Orientation="Vertical">
                                 <Grid Margin="0,0,0,4">
-                                    <TextBlock Text="🎯 마우스 포인터 효과" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                    <TextBlock Text="마우스 포인터 효과" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" FontWeight="SemiBold"/>
                                     <CheckBox x:Name="ChkClickRipple" Content="클릭 파동" Foreground="#A8B2C1" FontSize="10" HorizontalAlignment="Right" IsChecked="True" Checked="ChkClickRipple_Changed" Unchecked="ChkClickRipple_Changed"/>
                                 </Grid>
 
@@ -235,10 +247,12 @@
                                     <RadioButton x:Name="RbPointerRing" GroupName="PointerShapeGroup" Style="{StaticResource SidebarToggleButtonStyle}" Click="PointerShape_Click" ToolTip="도넛형 정밀 링 (Ctrl+F8)" Height="38" Padding="4,2">
                                         <TextBlock TextAlignment="Center" FontSize="10">🎯 타겟 링<LineBreak/><Run Text="Ctrl+F8" FontSize="9"/></TextBlock>
                                     </RadioButton>
-                                </UniformGrid>
-                                <RadioButton x:Name="RbPointerNone" GroupName="PointerShapeGroup" Style="{StaticResource SidebarToggleButtonStyle}" Click="PointerShape_Click" Margin="2,0,2,4" ToolTip="포인터 효과 끄기 (Ctrl+F9)" Height="38" Padding="4,2">
+                                    <Button x:Name="LensButton" Content="돋보기" Style="{StaticResource SidebarButtonStyle}" Click="LensClick"
+                                            ToolTip="포인터를 중심으로 확대 (Ctrl+3)" Height="38" Padding="4,2"/>
+                                    <RadioButton x:Name="RbPointerNone" GroupName="PointerShapeGroup" Style="{StaticResource SidebarToggleButtonStyle}" Click="PointerShape_Click" ToolTip="포인터 효과 끄기 (Ctrl+F9)" Height="38" Padding="4,2">
                                         <TextBlock TextAlignment="Center" FontSize="10">🚫 효과 끄기<LineBreak/><Run Text="Ctrl+F9" FontSize="9"/></TextBlock>
                                     </RadioButton>
+                                </UniformGrid>
 
                                 <!-- 포인터 크기 조절 슬라이더 -->
                                 <Grid Margin="2,4,2,2">
@@ -268,10 +282,14 @@
                         <!-- 섹션 2: ✏️ 판서 & 도형 그리기 도구 -->
                         <Border Background="{StaticResource ItemBgBrush}" BorderBrush="#15FFFFFF" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,0,8">
                             <StackPanel Orientation="Vertical">
-                                <TextBlock x:Name="DrawingHeading" Text="✏️ 판서 &amp; 그리기 도구 [Ctrl+2]" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="DrawingHeading" Text="판서 및 그리기 도구 [Ctrl+2]" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
 
                                 <!-- 마우스 조작 모드 (판서 해제) -->
-                                <RadioButton x:Name="RbToolMouse" Content="🖱️ 마우스 조작 모드 [M]" GroupName="DrawingToolGroup" Style="{StaticResource SidebarToggleButtonStyle}" IsChecked="True" Click="DrawingTool_Click" ToolTip="판서 중 M으로 일반 마우스 상태로 복귀"/>
+                                <UniformGrid Columns="2">
+                                    <RadioButton x:Name="RbToolMouse" Content="마우스 모드 [M]" GroupName="DrawingToolGroup" Style="{StaticResource SidebarToggleButtonStyle}" IsChecked="True" Click="DrawingTool_Click" ToolTip="판서 중 M으로 일반 마우스 상태로 복귀"/>
+                                    <RadioButton x:Name="FadeButton" Content="잔상펜 [D]" GroupName="DrawingToolGroup"
+                                                 Style="{StaticResource SidebarToggleButtonStyle}" Click="FadeClick" ToolTip="쓴 뒤 자동으로 사라지는 펜"/>
+                                </UniformGrid>
 
                                 <!-- 그리기 도구 그리드 -->
                                 <UniformGrid Columns="2" Margin="0,2">
@@ -337,47 +355,37 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="TxtQuickToolsTitle" Text="🛠️ 빠른 도구 &amp; 편집" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                    <CheckBox x:Name="ChkBlackboard" Grid.Column="1" Content="⬛ 칠판 배경 깔기 (Ctrl+F4)" Foreground="#E2E8F0" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="ChkBlackboard_Changed" Unchecked="ChkBlackboard_Changed"/>
+                                    <TextBlock x:Name="TxtQuickToolsTitle" Text="캡처 및 편집" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <CheckBox x:Name="ChkBlackboard" Grid.Column="1" Content="칠판 배경 (Ctrl+F4)" Foreground="#E2E8F0" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="ChkBlackboard_Changed" Unchecked="ChkBlackboard_Changed"/>
                                 </Grid>
 
                                 <UniformGrid Columns="2">
+                                    <Button x:Name="BtnSaveScreenshot" Style="{StaticResource SidebarButtonStyle}" Height="40" Background="#435D89" BorderBrush="#768FB7" Padding="4,2" Click="BtnSaveScreenshot_Click" ToolTip="자동 영역을 조정해 편집 및 저장 (F1)">
+                                        <TextBlock TextAlignment="Center" FontSize="10">영역 캡처<LineBreak/><Run Text="F1" FontSize="9"/></TextBlock>
+                                    </Button>
+                                    <Button x:Name="BtnPinScreenshot" Style="{StaticResource SidebarButtonStyle}" Height="40" Background="#435D89" BorderBrush="#768FB7" Padding="4,2" Click="BtnPinScreenshot_Click" ToolTip="새 영역을 선택해 화면에 고정하고 클립보드에 복사 · F3은 최근 캡처/클립보드 이미지 고정">
+                                        <TextBlock TextAlignment="Center" FontSize="10">새 영역 고정<LineBreak/><Run Text="F3 · 최근 이미지" FontSize="9"/></TextBlock>
+                                    </Button>
                                     <Button x:Name="BtnUndo" Content="↩ 되돌리기 [Ctrl+Z]" Style="{StaticResource SidebarButtonStyle}" Click="BtnUndo_Click" ToolTip="Ctrl+Z"/>
-                                    <Button x:Name="BtnRedo" Content="↪ 다시실행 [Ctrl+Y]" Style="{StaticResource SidebarButtonStyle}" Click="BtnRedo_Click" ToolTip="Ctrl+Y"/>
+                                    <Button x:Name="BtnRedo" Content="↪ 다시 실행 [Ctrl+Y]" Style="{StaticResource SidebarButtonStyle}" Click="BtnRedo_Click" ToolTip="Ctrl+Y"/>
                                     <Button x:Name="BtnClearAll" Style="{StaticResource SidebarButtonStyle}" Height="38" Padding="4,2" Click="BtnClearAll_Click" ToolTip="전체 지우기 (Ctrl+Delete)">
                                         <TextBlock TextAlignment="Center" FontSize="10">🧹 전체 지우기<LineBreak/><Run Text="Ctrl+Delete" FontSize="9"/></TextBlock>
                                     </Button>
                                     <Button x:Name="BtnScreenZoom" Style="{StaticResource SidebarButtonStyle}" Height="38" Padding="4,2" Click="BtnScreenZoom_Click" ToolTip="현재 화면을 휠로 확대/축소">
                                         <TextBlock TextAlignment="Center" FontSize="10">🔍 확대/축소<LineBreak/><Run Text="Ctrl+1" FontSize="9"/></TextBlock>
                                     </Button>
-                                    <Button x:Name="BtnSaveScreenshot" Style="{StaticResource SidebarButtonStyle}" Height="38" Padding="4,2" Click="BtnSaveScreenshot_Click" ToolTip="자동 영역을 조정해 편집 및 저장 (F1)">
-                                        <TextBlock TextAlignment="Center" FontSize="10">📸 캡처 저장<LineBreak/><Run Text="F1" FontSize="9"/></TextBlock>
-                                    </Button>
-                                    <Button x:Name="BtnPinScreenshot" Style="{StaticResource SidebarButtonStyle}" Height="38" Padding="4,2" Click="BtnPinScreenshot_Click" ToolTip="새 영역을 선택해 화면에 고정하고 클립보드에 복사 · F3은 최근 캡처/클립보드 이미지 고정">
-                                        <TextBlock TextAlignment="Center" FontSize="10">📌 새 영역 고정<LineBreak/><Run Text="F3: 붙여넣기" FontSize="9"/></TextBlock>
-                                    </Button>
+                                    <Button x:Name="HistoryButton" Content="캡처 기록" Style="{StaticResource SidebarButtonStyle}" Click="HistoryClick"/>
+                                    <Button x:Name="OcrButton" Content="문자 추출" Style="{StaticResource SidebarButtonStyle}" Click="OcrClick"/>
                                     <Button x:Name="BtnSaveDrawing" Content="🖼 판서 PNG 저장" Style="{StaticResource SidebarButtonStyle}" Click="BtnSaveDrawing_Click" ToolTip="모니터와 배경 포함 여부를 선택해 PNG 파일로 저장"/>
                                     <Button x:Name="BtnCursorShape" Content="🖱 포인터: 흰색" Style="{StaticResource SidebarButtonStyle}" Click="BtnCursorShape_Click" ToolTip="Windows 기본 마우스 포인터 스타일 선택"/>
                                 </UniformGrid>
                             </StackPanel>
                         </Border>
 
+                        <Button x:Name="SettingsButton" Content="단축키 설정" Style="{StaticResource SidebarButtonStyle}"
+                                Margin="2,5,2,0" Padding="3,2" Click="SettingsClick"/>
                 </StackPanel>
 
-                <!-- 하단 푸터: 단축키 안내 -->
-                <Border Grid.Row="2" Background="#12FFFFFF" CornerRadius="6" Padding="6,7" Margin="0,6,0,0">
-                    <StackPanel>
-                        <TextBlock x:Name="TxtModeStatus" Text="마우스 모드 · 평소처럼 클릭하세요" Foreground="{StaticResource AccentBrush}" FontSize="12" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                        <TextBlock x:Name="TxtModeHint" Text="Ctrl+2로 판서를 시작할 수 있어요" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" Margin="0,3,0,5" TextAlignment="Center" TextWrapping="Wrap"/>
-                    <UniformGrid Rows="1" TextElement.FontSize="10">
-                        <Button x:Name="FadeButton" Content="잔상펜 D" Style="{StaticResource SidebarButtonStyle}" Padding="1" Height="26" Click="FadeClick"/>
-                        <Button x:Name="LensButton" Content="돋보기" Style="{StaticResource SidebarButtonStyle}" Padding="1" Height="26" Click="LensClick"/>
-                        <Button x:Name="HistoryButton" Content="기록" Style="{StaticResource SidebarButtonStyle}" Padding="1" Height="26" Click="HistoryClick"/>
-                        <Button x:Name="OcrButton" Content="문자 추출" Style="{StaticResource SidebarButtonStyle}" Padding="1" Height="26" Click="OcrClick"/>
-                        <Button Content="⚙ 설정" Style="{StaticResource SidebarButtonStyle}" Padding="1" Height="26" Click="SettingsClick"/>
-                    </UniformGrid>
-                    </StackPanel>
-                </Border>
             </Grid>
             </Viewbox>
         </Border>

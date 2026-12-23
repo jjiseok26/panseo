@@ -625,14 +625,16 @@ namespace Panseo.Views
             // Share the same tool state between the compact button and the open menu.
             string toolName = ToolDisplayName(tool);
             TxtModeStatus.Text = tool == DrawingTool.None
-                ? "마우스 모드 · 평소처럼 클릭하세요"
+                ? "마우스 모드"
                 : "판서 모드 · " + toolName;
+            BtnToggleDrawingMode.Content = tool == DrawingTool.None ? "판서 시작" : "판서 종료";
+            BtnToggleDrawingMode.ToolTip = "판서 모드 전환 (" + bindings[6] + ")";
             TxtModeHint.Text = tool == DrawingTool.None
-                ? bindings[6] + "로 판서를 시작할 수 있어요"
-                : tool == DrawingTool.Text ? "화면을 클릭해 글자 입력 · Esc로 마우스 복귀"
-                : tool == DrawingTool.Number ? "화면을 클릭해 번호 표시 · Esc로 마우스 복귀"
-                : tool == DrawingTool.Eraser ? "지울 판서를 클릭하세요 · Esc로 마우스 복귀"
-                : "화면을 드래그해 그리세요 · Esc로 마우스 복귀";
+                ? bindings[6] + "로 판서 시작"
+                : tool == DrawingTool.Text ? "클릭해 글자 입력 · Esc 종료"
+                : tool == DrawingTool.Number ? "클릭해 번호 넣기 · Esc 종료"
+                : tool == DrawingTool.Eraser ? "클릭해 지우기 · Esc 종료"
+                : "드래그해 그리기 · Esc 종료";
 
 
             if (tool != DrawingTool.None)
@@ -673,9 +675,7 @@ namespace Panseo.Views
             switch (tool)
             {
                 case DrawingTool.None: RbToolMouse.IsChecked = true; break;
-                case DrawingTool.FadingPen:
-                    foreach (var radio in new[] { RbToolMouse, RbToolPen, RbToolHighlighter, RbToolLine, RbToolRectangle, RbToolEllipse, RbToolArrow, RbToolText, RbToolNumber, RbToolEraser }) radio.IsChecked = false;
-                    break;
+                case DrawingTool.FadingPen: FadeButton.IsChecked = true; break;
                 case DrawingTool.Pen: RbToolPen.IsChecked = true; break;
                 case DrawingTool.Highlighter: RbToolHighlighter.IsChecked = true; break;
                 case DrawingTool.Arrow: RbToolArrow.IsChecked = true; break;
@@ -883,6 +883,7 @@ namespace Panseo.Views
 
         private void SelectPointerShape(PointerShape shape)
         {
+            if (shape == PointerShape.None && LiveLens.Active != null) LiveLens.Active.Close();
             AppSettings.Instance.PointerShape = shape;
             if (shape != PointerShape.None) _lastActivePointerShape = shape;
             UpdatePointerRadioButtons(shape);
@@ -1065,6 +1066,12 @@ namespace Panseo.Views
             {
                 SelectTool(DrawingTool.Eraser);
             }
+        }
+
+        private void BtnToggleDrawingMode_Click(object sender, RoutedEventArgs e)
+        {
+            ToggleDrawingMode();
+            UpdateCircleVisual();
         }
 
         public void ToggleDrawingMode()
